@@ -3,27 +3,27 @@
 import PackageDescription
 
 let package = Package(
-    name: "PyShader",
+    name: "PySpirv",
     platforms: [
         .macOS(.v14),
         .iOS(.v17),
     ],
     products: [
         .library(
-            name: "PyShader",
-            targets: ["PyShader"]
+            name: "PySpirv",
+            targets: ["PySpirv"]
         ),
         .library(
-            name: "Spirv2PyShader",
-            targets: ["Spirv2PyShader"]
+            name: "Spirv2PySpirv",
+            targets: ["Spirv2PySpirv"]
         ),
         .library(
             name: "Spirv2GLSL",
             targets: ["Spirv2GLSL"]
         ),
         .executable(
-            name: "pyshaderc",
-            targets: ["pyshaderc"]
+            name: "pyspirvc",
+            targets: ["pyspirvc"]
         ),
         .executable(
             name: "spirv2py",
@@ -33,15 +33,15 @@ let package = Package(
             name: "spirv2glslc",
             targets: ["spirv2glslc"]
         ),
-        // Compile the shaders a package's pyshader.toml lists: on every build...
+        // Compile the shaders a package's pyspirv.toml lists: on every build...
         .plugin(
-            name: "PyShaderBuildPlugin",
-            targets: ["PyShaderBuildPlugin"]
+            name: "PySpirvBuildPlugin",
+            targets: ["PySpirvBuildPlugin"]
         ),
-        // ...or on demand, `swift package pyshader-compile`.
+        // ...or on demand, `swift package pyspirv-compile`.
         .plugin(
-            name: "PyShaderCommandPlugin",
-            targets: ["PyShaderCommandPlugin"]
+            name: "PySpirvCommandPlugin",
+            targets: ["PySpirvCommandPlugin"]
         ),
     ],
     dependencies: [
@@ -51,7 +51,7 @@ let package = Package(
     ],
     targets: [
         .target(
-            name: "PyShader",
+            name: "PySpirv",
             dependencies: [
                 .product(name: "SpirvCore", package: "SpirvCore"),
                 .product(name: "PySwiftAST", package: "PySwiftAST"),
@@ -59,12 +59,12 @@ let package = Package(
                 "Spirv2GLSL",
             ]
         ),
-        // SPIR-V (a fragment stage) back to PyShader source.
+        // SPIR-V (a fragment stage) back to PySpirv source.
         .target(
-            name: "Spirv2PyShader",
+            name: "Spirv2PySpirv",
             dependencies: [
                 .product(name: "SpirvCore", package: "SpirvCore"),
-                "PyShader",
+                "PySpirv",
             ]
         ),
         // SPIR-V (a vertex or fragment stage, from any compiler) to GLSL ES 1.00.
@@ -74,48 +74,48 @@ let package = Package(
                 .product(name: "SpirvCore", package: "SpirvCore"),
             ]
         ),
-        // SpirvTools for --optimize (pyshader.toml's `optimize`).
+        // SpirvTools for --optimize (pyspirv.toml's `optimize`).
         .executableTarget(
-            name: "pyshaderc",
+            name: "pyspirvc",
             dependencies: [
-                "PyShader",
+                "PySpirv",
                 .product(name: "SpirvTools", package: "SpirvTools"),
             ]
         ),
         .executableTarget(
             name: "spirv2py",
-            dependencies: ["Spirv2PyShader"]
+            dependencies: ["Spirv2PySpirv"]
         ),
         .executableTarget(
             name: "spirv2glslc",
             dependencies: ["Spirv2GLSL"]
         ),
-        // pyshader.toml; its one file is also linked into both plugins.
-        .target(name: "PyShaderConfig"),
+        // pyspirv.toml; its one file is also linked into both plugins.
+        .target(name: "PySpirvConfig"),
         .plugin(
-            name: "PyShaderBuildPlugin",
+            name: "PySpirvBuildPlugin",
             capability: .buildTool(),
-            dependencies: ["pyshaderc"]
+            dependencies: ["pyspirvc"]
         ),
         .plugin(
-            name: "PyShaderCommandPlugin",
+            name: "PySpirvCommandPlugin",
             capability: .command(
-                intent: .custom(verb: "pyshader-compile", description: "Compile the shaders in pyshader.toml to SPIR-V or OpenGL ES 2"),
+                intent: .custom(verb: "pyspirv-compile", description: "Compile the shaders in pyspirv.toml to SPIR-V or OpenGL ES 2"),
                 permissions: [.writeToPackageDirectory(reason: "Writes each section's compiled shader to its `output` path")]
             ),
-            dependencies: ["pyshaderc"]
+            dependencies: ["pyspirvc"]
         ),
         .testTarget(
-            name: "PyShaderTests",
-            dependencies: ["PyShader", "PyShaderConfig"]
+            name: "PySpirvTests",
+            dependencies: ["PySpirv", "PySpirvConfig"]
         ),
         .testTarget(
-            name: "Spirv2PyShaderTests",
-            dependencies: ["Spirv2PyShader", "PyShader"]
+            name: "Spirv2PySpirvTests",
+            dependencies: ["Spirv2PySpirv", "PySpirv"]
         ),
         .testTarget(
             name: "Spirv2GLSLTests",
-            dependencies: ["Spirv2GLSL", "PyShader"]
+            dependencies: ["Spirv2GLSL", "PySpirv"]
         ),
     ],
     swiftLanguageModes: [.v6]

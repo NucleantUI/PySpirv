@@ -6,8 +6,8 @@ hide:
   - footer
 ---
 
-```pyshader-edit aspect="16:9" height="calc(100vh - 5.6rem)"
-from pyshader import *
+```pyspirv-edit aspect="16:9" height="calc(100vh - 5.6rem)"
+from pyspirv import *
 
 
 def palette(t: float) -> float3:

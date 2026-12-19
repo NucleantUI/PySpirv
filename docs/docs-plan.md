@@ -1,14 +1,14 @@
-# make documentation of using PyShader
+# make documentation of using PySpirv
 
 use mkdocs + materials 
 
-use the PyShader/Examples to illustrate how it works...
+use the PySpirv/Examples to illustrate how it works...
 
 
 create WebGpu Preview plugin for mkdocs which from what i understand accepts spirv bytecode also..
-also means make a Wasm Swift Package that uses PyShader to compile to spirv.
+also means make a Wasm Swift Package that uses PySpirv to compile to spirv.
 
-soo final javascript webgpu preview just accepts string of pyshader code and it compiles / previews it...
+soo final javascript webgpu preview just accepts string of pyspirv code and it compiles / previews it...
 
 monaco editor would be good for live coding part 
 

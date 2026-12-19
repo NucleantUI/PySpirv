@@ -1,6 +1,6 @@
 """A step sequencer's 64 pads in one instanced draw — NucleantUI's VertexShader.
 
-    pyshaderc step_sequencer.py --target graphics
+    pyspirvc step_sequencer.py --target graphics
 
 `steps` is the shader's input: a list of `Step`, one per pad, drawn with
 `vertices: 6, instances: 64`. The host writes the steps one after another
@@ -13,7 +13,7 @@ row by row from the top, and hands its flags on as 0 or 1 floats; the
 fragment stage rounds the pad, dims it when it is off and brightens the one
 the clock is on.
 """
-from pyshader import *
+from pyspirv import *
 
 COLUMNS = 16
 ROWS = 4

@@ -125,7 +125,7 @@ or a list of `Step`s instead.
 Three colours in a list, indexed by a value computed per pixel, with the
 weights in a second list:
 
-```pyshader
+```pyspirv
 def main(uv: float2, time: float) -> float4:
     colors = [float3(0.9, 0.2, 0.3), float3(0.2, 0.8, 0.5), float3(0.3, 0.4, 1.0)]
     w: list[float] = [0.5, 0.3, 0.2]

@@ -1,5 +1,5 @@
 """Colours for the imports tutorial: three named colours and a ramp through them."""
-from pyshader import *
+from pyspirv import *
 
 NIGHT = float3(0.04, 0.03, 0.10)
 DUSK = float3(0.45, 0.18, 0.45)

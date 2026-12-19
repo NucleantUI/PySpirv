@@ -1,5 +1,5 @@
 //
-//  spirv2py: decompile a SPIR-V fragment shader (.spv) to a PyShader .py file.
+//  spirv2py: decompile a SPIR-V fragment shader (.spv) to a PySpirv .py file.
 //
 //  usage: spirv2py <input.spv> [-o output.py] [--shadertoy] [--entry name] [--rename spirvName=pyName]... [--no-header]
 //
@@ -11,8 +11,8 @@
 //
 
 import Foundation
-import PyShader
-import Spirv2PyShader
+import PySpirv
+import Spirv2PySpirv
 
 func usage() -> Never {
     FileHandle.standardError.write("""
@@ -56,7 +56,7 @@ let input = inputs[0]
 
 do {
     let data = try Data(contentsOf: URL(fileURLWithPath: input))
-    let shader = try Spirv2PyShader.decompile(data, interface: interface, options: options)
+    let shader = try Spirv2PySpirv.decompile(data, interface: interface, options: options)
     for w in shader.warnings {
         FileHandle.standardError.write("\(input): warning: \(w)\n".data(using: .utf8)!)
     }

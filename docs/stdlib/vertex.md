@@ -5,9 +5,9 @@ transforms and projections, quads built from `vertex_index` with no vertex
 buffer, conversions between pixels and clip space, and deformations.
 
 ```py
-from pyshader.stdlib.vertex.transform import perspective, look_at, rotate, UP
-from pyshader.stdlib.vertex.quad import quad_corner, grid_position
-from pyshader.stdlib.vertex.deform import wave, twist
+from pyspirv.stdlib.vertex.transform import perspective, look_at, rotate, UP
+from pyspirv.stdlib.vertex.quad import quad_corner, grid_position
+from pyspirv.stdlib.vertex.deform import wave, twist
 ```
 
 The projections are right-handed and produce y-up clip space with depth
@@ -21,11 +21,11 @@ instance, and each turns in 3D with `rotate`, seen through `look_at` and
 `perspective`. The fragment stage draws a rounded box with the
 [sdf](shapes.md) module.
 
-```pyshader vertices="6" instances="64" height="340"
-from pyshader import *
-from pyshader.stdlib.vertex.quad import quad_corner, grid_position
-from pyshader.stdlib.vertex.transform import perspective, look_at, rotate, translate, UP
-from pyshader.stdlib.fragment.sdf import sd_rounded_box, fill_smooth
+```pyspirv vertices="6" instances="64" height="340"
+from pyspirv import *
+from pyspirv.stdlib.vertex.quad import quad_corner, grid_position
+from pyspirv.stdlib.vertex.transform import perspective, look_at, rotate, translate, UP
+from pyspirv.stdlib.fragment.sdf import sd_rounded_box, fill_smooth
 
 
 class Tile:
@@ -49,10 +49,10 @@ def fragment(local: float2, seed: float) -> float4:
     return float4(float3(0.3 + seed * 0.7, 0.5, 1.0 - seed) * shape, shape)
 ```
 
-```pyshader-api module="pyshader.stdlib.vertex.transform"
+```pyspirv-api module="pyspirv.stdlib.vertex.transform"
 ```
 
-```pyshader-api module="pyshader.stdlib.vertex.quad"
+```pyspirv-api module="pyspirv.stdlib.vertex.quad"
 ```
 
 ## Deformations
@@ -61,11 +61,11 @@ A 32 by 32 grid of quads lying flat, lifted by `wave` and by a `ripple`
 spreading from the middle, then `twist`ed around the vertical axis. The
 fragment stage shades by height.
 
-```pyshader vertices="6" instances="1024" height="340"
-from pyshader import *
-from pyshader.stdlib.vertex.quad import quad_uv, grid_cell
-from pyshader.stdlib.vertex.transform import perspective, look_at, UP
-from pyshader.stdlib.vertex.deform import wave, ripple, twist
+```pyspirv vertices="6" instances="1024" height="340"
+from pyspirv import *
+from pyspirv.stdlib.vertex.quad import quad_uv, grid_cell
+from pyspirv.stdlib.vertex.transform import perspective, look_at, UP
+from pyspirv.stdlib.vertex.deform import wave, ripple, twist
 
 
 class Surface:
@@ -89,7 +89,7 @@ def fragment(height: float) -> float4:
     return float4(mix(float3(0.1, 0.2, 0.6), float3(0.6, 0.9, 1.0), t), 1.0)
 ```
 
-```pyshader-api module="pyshader.stdlib.vertex.deform"
+```pyspirv-api module="pyspirv.stdlib.vertex.deform"
 ```
 
 ## Pixels and clip space
@@ -99,5 +99,5 @@ down, the way a view measures), and `pixel_size_to_clip` turns a size in
 pixels into one in clip space. `billboard` turns a quad corner to face the
 camera of a view matrix.
 
-```pyshader-api module="pyshader.stdlib.vertex.space"
+```pyspirv-api module="pyspirv.stdlib.vertex.space"
 ```

@@ -1,6 +1,6 @@
 """Drifting clouds: fBm from the installed `noise` library, coloured by the
 local `palettes` module. Only what is used ends up in the SPIR-V."""
-from pyshader import *
+from pyspirv import *
 from noise import fbm
 import palettes                       # palettes.shade(...), palettes.OCEAN
 from palettes import shade, SUNSET    # shade(...), SUNSET

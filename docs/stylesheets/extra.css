@@ -4,29 +4,29 @@
 }
 
 /* Playground: the editor gets the page. */
-.md-content .pyshader-edit {
+.md-content .pyspirv-edit {
   gap: 0.8rem;
 }
 
 /* A page that is only an editor block (playground, converter): Material's
    auto h1, spacing and footer go, so header (2.4rem) + tabs (2.4rem) + the
    block are exactly one viewport. */
-.md-main__inner:has(.pyshader-edit),
-.md-main__inner:has(.pyshader-convert) {
+.md-main__inner:has(.pyspirv-edit),
+.md-main__inner:has(.pyspirv-convert) {
   margin-top: 0.4rem;
 }
-.md-content__inner:has(> .pyshader-edit),
-.md-content__inner:has(> .pyshader-convert) {
+.md-content__inner:has(> .pyspirv-edit),
+.md-content__inner:has(> .pyspirv-convert) {
   margin: 0 0.4rem;
   padding: 0;
 }
-.md-content__inner:has(> .pyshader-edit)::before,
-.md-content__inner:has(> .pyshader-edit) > h1,
-.md-content__inner:has(> .pyshader-convert)::before,
-.md-content__inner:has(> .pyshader-convert) > h1 {
+.md-content__inner:has(> .pyspirv-edit)::before,
+.md-content__inner:has(> .pyspirv-edit) > h1,
+.md-content__inner:has(> .pyspirv-convert)::before,
+.md-content__inner:has(> .pyspirv-convert) > h1 {
   display: none;
 }
-.md-content__inner:has(> .pyshader-edit) > .pyshader-edit,
-.md-content__inner:has(> .pyshader-convert) > .pyshader-convert {
+.md-content__inner:has(> .pyspirv-edit) > .pyspirv-edit,
+.md-content__inner:has(> .pyspirv-convert) > .pyspirv-convert {
   margin: 0;
 }

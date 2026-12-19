@@ -42,7 +42,7 @@ array clamps to the ends.
 Under a `.shader(_:)` effect the shader reads the view it is applied to with
 `layer(p)`, sampled at `p` in `uv` space with explicit LOD 0:
 
-```pyshader file="Examples/compute/effect_ripple.py"
+```pyspirv file="Examples/compute/effect_ripple.py"
 ```
 
 The previews use a test card as the content image; the [Effects](../examples/effects.md)
@@ -55,13 +55,13 @@ let interface = ComputeImageInterface.nucleantUI(
     samplesContent: false,
     arguments: [("gain", .float), ("tint", .float4), ("mins", .floatArray)]
 )
-let shader = try PyShader.compile(source, target: .computeImage(interface))
+let shader = try PySpirv.compile(source, target: .computeImage(interface))
 ```
 
 In NucleantUI the same declaration comes from the `ShaderArgument`s
 handed to `Shader(_:arguments:)`; `main` takes them by name:
 
-```pyshader file="Examples/compute/arguments.py" args="gain:float=1.5, tint:float4=1 0.6 0.2 1, mins:floatArray=0.2 0.5 0.9 0.4"
+```pyspirv file="Examples/compute/arguments.py" args="gain:float=1.5, tint:float4=1 0.6 0.2 1, mins:floatArray=0.2 0.5 0.9 0.4"
 ```
 
 An argument name that is also a built-in input is an error.
@@ -180,8 +180,8 @@ let interface = ComputeImageInterface.nucleantUI(
 )
 ```
 
-It is `--textures-top-down` for `pyshaderc` and `textures-top-down = true` in a
-[`pyshader.toml`](../compiler/plugins.md#pyshadertoml) section. A host with
+It is `--textures-top-down` for `pyspirvc` and `textures-top-down = true` in a
+[`pyspirv.toml`](../compiler/plugins.md#pyspirvtoml) section. A host with
 another layout lists its textures instead, each with its own binding and
 orientation, `textures: [ShaderTexture(name: "a", binding: 7, isTopDown: false)]`;
 then only those are textures. A texture name that is also an input or an

@@ -11,7 +11,7 @@
 
 import Foundation
 import NucleantUI
-import PyShader
+import PySpirv
 
 enum Glass {
     /// Examples/liquid_glass, found from this file rather than a bundle.
@@ -26,7 +26,7 @@ enum Glass {
         guard let source = try? String(contentsOf: url, encoding: .utf8) else {
             fatalError("liquid-glass.py not found at \(url.path)")
         }
-        return ShaderFunction(pyshader: source)
+        return ShaderFunction(pyspirv: source)
     }()
 }
 
@@ -350,7 +350,7 @@ struct HomeScreen {
 
 struct LiquidGlassApp: NucleantApp {
     var body: some Scene {
-        WindowGroup("Liquid glass — PyShader × NucleantUI", width: 900, height: 620) {
+        WindowGroup("Liquid glass — PySpirv × NucleantUI", width: 900, height: 620) {
             HomeScreen()
         }
     }

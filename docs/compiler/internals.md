@@ -48,13 +48,13 @@ tests.
 
 ```sh
 swift test                      # every example through spirv-val, plus codegen and error tests
-./scripts/validate_examples.sh  # the examples through pyshaderc and spirv-val
+./scripts/validate_examples.sh  # the examples through pyspirvc and spirv-val
 ```
 
 ## Docs and the browser build
 
 The previews on this site run the same compiler in WebAssembly. `scripts/build_wasm.py`
-builds `PyShaderWasm/` (a Swift package exporting `pyshader_compile` and
+builds `PySpirvWasm/` (a Swift package exporting `pyspirv_compile` and
 friends) with the wasm Swift SDK, and `NagaWasm/` (a Rust crate wrapping
 [naga](https://github.com/gfx-rs/wgpu/tree/trunk/naga)'s SPIR-V frontend and
 WGSL backend). See [Docs plugin](../plugin.md).

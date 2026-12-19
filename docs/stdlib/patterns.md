@@ -4,9 +4,9 @@ Moving the coordinates instead of the shape: center them, turn them, and
 repeat them across the plane. Whatever is drawn in the result follows.
 
 ```py
-from pyshader.stdlib.fragment.coords import centered, to_polar
-from pyshader.stdlib.fragment.matrix import rotate2d, rotate_around
-from pyshader.stdlib.fragment.pattern import tile, brick_tile, truchet
+from pyspirv.stdlib.fragment.coords import centered, to_polar
+from pyspirv.stdlib.fragment.matrix import rotate2d, rotate_around
+from pyspirv.stdlib.fragment.pattern import tile, brick_tile, truchet
 ```
 
 ## Coordinates and matrices
@@ -16,12 +16,12 @@ side, so a circle stays round at any size. `to_polar` gives the radius and
 the angle around it; here they draw a spiral. `rotate2d(angle) * p` turns a
 point, and the boxes turn with `rotate_around` about the center of each copy.
 
-```pyshader height="300"
-from pyshader import *
-from pyshader.stdlib.fragment.coords import centered, to_polar
-from pyshader.stdlib.fragment.matrix import rotate2d, rotate_around
-from pyshader.stdlib.fragment.pattern import tile
-from pyshader.stdlib.fragment.shapes import rect
+```pyspirv height="300"
+from pyspirv import *
+from pyspirv.stdlib.fragment.coords import centered, to_polar
+from pyspirv.stdlib.fragment.matrix import rotate2d, rotate_around
+from pyspirv.stdlib.fragment.pattern import tile
+from pyspirv.stdlib.fragment.shapes import rect
 
 
 def main(uv: float2, time: float, resolution: float2) -> float4:
@@ -34,10 +34,10 @@ def main(uv: float2, time: float, resolution: float2) -> float4:
     return float4(mix(color, float3(1.0, 0.8, 0.4), box * 0.8), 1.0)
 ```
 
-```pyshader-api module="pyshader.stdlib.fragment.coords"
+```pyspirv-api module="pyspirv.stdlib.fragment.coords"
 ```
 
-```pyshader-api module="pyshader.stdlib.fragment.matrix"
+```pyspirv-api module="pyspirv.stdlib.fragment.matrix"
 ```
 
 ## Patterns
@@ -46,10 +46,10 @@ One motif, four patterns, clockwise from the top left: `brick_tile` with
 moving rows, `mirror_tile`, `rotate_tile_pattern`, and a `truchet` maze that
 reshuffles every two seconds.
 
-```pyshader height="320"
-from pyshader import *
-from pyshader.stdlib.fragment.pattern import brick_tile, mirror_tile, rotate_tile_pattern, truchet, tile, checker
-from pyshader.stdlib.fragment.shapes import rect, circle_smooth
+```pyspirv height="320"
+from pyspirv import *
+from pyspirv.stdlib.fragment.pattern import brick_tile, mirror_tile, rotate_tile_pattern, truchet, tile, checker
+from pyspirv.stdlib.fragment.shapes import rect, circle_smooth
 
 
 def main(uv: float2, time: float) -> float4:
@@ -75,5 +75,5 @@ def main(uv: float2, time: float) -> float4:
     return float4(color, 1.0)
 ```
 
-```pyshader-api module="pyshader.stdlib.fragment.pattern"
+```pyspirv-api module="pyspirv.stdlib.fragment.pattern"
 ```

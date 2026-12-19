@@ -1,7 +1,7 @@
 // "Optically correct" liquid glass — https://www.shadertoy.com/view/wccSDf
 //
 // lq.glsl (Examples/liquid_glass) with two changes so it runs under the
-// compute wrapper next to the PyShader port: the pad is a rounded rect
+// compute wrapper next to the PySpirv port: the pad is a rounded rect
 // rather than a capsule, and dFdx/dFdy of the SDF are forward differences
 // (no derivatives in a compute shader). The background is the stripes half
 // only; there is no iChannel0 here.

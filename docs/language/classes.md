@@ -52,7 +52,7 @@ per element.
 
 ## In use
 
-```pyshader
+```pyspirv
 class Hit:
     distance: float
     color: float3

@@ -1,19 +1,19 @@
 # Modules
 
-A shader project that imports from other PyShader modules
-([docs](https://nucleantui.github.io/PyShader/language/modules/)).
+A shader project that imports from other PySpirv modules
+([docs](https://nucleantui.github.io/PySpirv/language/modules/)).
 
 | file | what |
 |---|---|
 | `clouds.py` | the shader: `from noise import fbm`, and `palettes` both ways — `import palettes` and `from palettes import shade, SUNSET` |
 | `palettes.py` | a local module — beside the shader, so always importable |
-| `packages/pyshader-noise/` | a shader library: a normal Python package whose `pyproject.toml` declares `noise` under the `pyshader.modules` entry point |
-| `pyproject.toml` | the project: depends on `pyshader` and `pyshader-noise` (both editable path sources here) |
+| `packages/pyspirv-noise/` | a shader library: a normal Python package whose `pyproject.toml` declares `noise` under the `pyspirv.modules` entry point |
+| `pyproject.toml` | the project: depends on `pyspirv` and `pyspirv-noise` (both editable path sources here) |
 
 ```sh
 cd Examples/modules
-uv sync                                        # installs pyshader-noise into .venv
-swift run --package-path ../.. pyshaderc clouds.py
+uv sync                                        # installs pyspirv-noise into .venv
+swift run --package-path ../.. pyspirvc clouds.py
 spirv-val --target-env vulkan1.0 clouds.spv
 ```
 

@@ -1,5 +1,5 @@
 //! SPIR-V in, WGSL out. Browsers' WebGPU only takes WGSL, so the preview runs
-//! PyShader's SPIR-V through naga first. Same calling convention as the Swift
+//! PySpirv's SPIR-V through naga first. Same calling convention as the Swift
 //! module: the host allocates, calls `naga_spirv_to_wgsl`, reads the result
 //! through `naga_result_ptr` / `naga_result_len`, then frees it.
 
@@ -21,7 +21,7 @@ fn convert(spirv: &[u8]) -> Result<String, String> {
     let split = split_samplers::split(spirv)?;
     let spirv = split.as_slice();
     let options = spv::Options {
-        // PyShader's graphics wrapper flips gl_Position's y for Vulkan; naga
+        // PySpirv's graphics wrapper flips gl_Position's y for Vulkan; naga
         // flips it back, which is what WebGPU's y-up clip space wants.
         adjust_coordinate_space: true,
         strict_capabilities: false,

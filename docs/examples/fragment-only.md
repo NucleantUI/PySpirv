@@ -21,5 +21,5 @@ honest; it takes `frag_coord` as a `float4`, as the fragment target provides it.
 --8<-- "Examples/forward_color.py"
 ```
 
-Both compile with `swift run pyshaderc Examples/<name>.py` and validate with
+Both compile with `swift run pyspirvc Examples/<name>.py` and validate with
 `spirv-val --target-env vulkan1.0`.

@@ -1,5 +1,5 @@
 """A star orbiting a ring at dusk: three local modules, imported three ways."""
-from pyshader import *
+from pyspirv import *
 import palette                      # palette.ramp(...), palette.GOLD
 from lighting import glow, halo     # glow(...), halo(...)
 from shapes import *                # star, ring: the package's __all__

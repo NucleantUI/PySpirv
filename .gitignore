@@ -229,7 +229,7 @@ uv.lock
 
 # Docs: built site and the wasm modules scripts/build_wasm.py produces
 site/
-mkdocs-pyshader/mkdocs_pyshader/assets/*.wasm
+mkdocs-pyspirv/mkdocs_pyspirv/assets/*.wasm
 
 # macOS
 .DS_Store
@@ -238,4 +238,4 @@ mkdocs-pyshader/mkdocs_pyshader/assets/*.wasm
 *.dia
 
 # The compiler wasm the build backend ships (scripts/build_wasm.py)
-src/pyshader_builder/*.wasm
+src/pyspirv_builder/*.wasm

@@ -6,8 +6,8 @@ metallic it is), and `surface.shade` lights it the way physically based
 renderers do, so plastic stays plastic and gold stays gold under any light.
 
 ```py
-import pyshader.stdlib.fragment.material as material   # material.marble(p, n, base, vein)
-import pyshader.stdlib.fragment.surface as surface     # surface.shade(s, light, view, light_color)
+import pyspirv.stdlib.fragment.material as material   # material.marble(p, n, base, vein)
+import pyspirv.stdlib.fragment.surface as surface     # surface.shade(s, light, view, light_color)
 ```
 
 Directions are unit vectors with x right, y up and z toward the viewer, so
@@ -27,12 +27,12 @@ surroundings: `ambient` scattered, `reflected` mirrored, what lies in the
 direction `reflect(-view, s.normal)`. A metal shows little else, so give it
 something to reflect.
 
-```pyshader aspect="3:1"
-from pyshader import *
-import pyshader.stdlib.fragment.light as light
-import pyshader.stdlib.fragment.material as material
-from pyshader.stdlib.fragment.surface import shade, shade_ambient
-from pyshader.stdlib.fragment.color import linear_to_srgb
+```pyspirv aspect="3:1"
+from pyspirv import *
+import pyspirv.stdlib.fragment.light as light
+import pyspirv.stdlib.fragment.material as material
+from pyspirv.stdlib.fragment.surface import shade, shade_ambient
+from pyspirv.stdlib.fragment.color import linear_to_srgb
 
 VIEW = float3(0.0, 0.0, 1.0)
 
@@ -75,11 +75,11 @@ tilt. One light and one shading model for all sixteen: plastic, rubber,
 ceramic and glass; gold, brushed aluminum, copper and rust; rock, granite,
 marble and concrete; sand, wood, leather and fabric.
 
-```pyshader aspect="1:1"
-from pyshader import *
-from pyshader.stdlib.fragment import sdf, light, material
-from pyshader.stdlib.fragment.color import linear_to_srgb
-from pyshader.stdlib.fragment.surface import shade, shade_ambient
+```pyspirv aspect="1:1"
+from pyspirv import *
+from pyspirv.stdlib.fragment import sdf, light, material
+from pyspirv.stdlib.fragment.color import linear_to_srgb
+from pyspirv.stdlib.fragment.surface import shade, shade_ambient
 
 VIEW = float3(0.0, 0.0, 1.0)
 SUN = float3(3.2, 3.0, 2.8)
@@ -180,13 +180,13 @@ color through more glass), adds what the pane mirrors by Fresnel (little head
 on, nearly all at the rim) and the light's highlight. Water is the same with
 `WATER_IOR` and a normal from `water_normal`, ripples drifting with time.
 
-```pyshader aspect="2:1"
-from pyshader import *
-import pyshader.stdlib.fragment.light as light
-import pyshader.stdlib.fragment.material as material
-from pyshader.stdlib.fragment.cellular import cellular2
-from pyshader.stdlib.fragment.noise import fbm
-from pyshader.stdlib.fragment.color import linear_to_srgb
+```pyspirv aspect="2:1"
+from pyspirv import *
+import pyspirv.stdlib.fragment.light as light
+import pyspirv.stdlib.fragment.material as material
+from pyspirv.stdlib.fragment.cellular import cellular2
+from pyspirv.stdlib.fragment.noise import fbm
+from pyspirv.stdlib.fragment.color import linear_to_srgb
 
 
 def surroundings(r: float3) -> float3:

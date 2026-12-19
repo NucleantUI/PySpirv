@@ -1,18 +1,18 @@
 # Standard library
 
-[pyshader-stdlib](https://github.com/NucleantUI/pyshader-stdlib) is a library
-of shader functions written in PyShader: curves, colours, shapes, distance
+[pyspirv-stdlib](https://github.com/NucleantUI/pyspirv-stdlib) is a library
+of shader functions written in PySpirv: curves, colours, shapes, distance
 fields, patterns, noise, light, materials, and helpers for the vertex stage. It installs under
-`pyshader` as `pyshader.stdlib` and imports like any other module (see the
+`pyspirv` as `pyspirv.stdlib` and imports like any other module (see the
 [imports tutorial](../tutorials/imports.md)). Only the functions a shader uses
 are compiled into it.
 
-```pyshader height="260"
-from pyshader import *
-from pyshader.stdlib.fragment.noise import fbm
-from pyshader.stdlib.fragment.color import palette
-from pyshader.stdlib.fragment.coords import centered
-import pyshader.stdlib.fragment.sdf as sdf
+```pyspirv height="260"
+from pyspirv import *
+from pyspirv.stdlib.fragment.noise import fbm
+from pyspirv.stdlib.fragment.color import palette
+from pyspirv.stdlib.fragment.coords import centered
+import pyspirv.stdlib.fragment.sdf as sdf
 
 
 def main(uv: float2, time: float, resolution: float2) -> float4:
@@ -28,30 +28,30 @@ def main(uv: float2, time: float, resolution: float2) -> float4:
 
 ```toml title="pyproject.toml"
 [project]
-dependencies = ["pyshader", "pyshader-stdlib"]
+dependencies = ["pyspirv", "pyspirv-stdlib"]
 
 [tool.uv.sources]
-pyshader = { git = "https://github.com/NucleantUI/PyShader" }
-pyshader-stdlib = { git = "https://github.com/NucleantUI/pyshader-stdlib", branch = "master" }
+pyspirv = { git = "https://github.com/NucleantUI/PySpirv" }
+pyspirv-stdlib = { git = "https://github.com/NucleantUI/pyspirv-stdlib", branch = "master" }
 ```
 
-`uv sync` puts it in the project's `.venv` as `pyshader/stdlib/`, next to the
-`pyshader` stubs, where the compiler and the editor find it. Install both
+`uv sync` puts it in the project's `.venv` as `pyspirv/stdlib/`, next to the
+`pyspirv` stubs, where the compiler and the editor find it. Install both
 packages the usual way, not editable: two editable packages under one
-`pyshader` hide each other from the editor.
+`pyspirv` hide each other from the editor.
 
 ## Two levels
 
 | Import | What is in it |
 |---|---|
-| [`pyshader.stdlib.fragment.shaping`, `.easing`](shaping.md) | curves that bend a 0..1 value, and animation easing |
-| [`pyshader.stdlib.fragment.color`, `.blend`](color.md) | HSB, YUV, palettes, sRGB; layer blend modes |
-| [`pyshader.stdlib.fragment.shapes`, `.sdf`](shapes.md) | shapes as masks, and 2D signed distance functions |
-| [`pyshader.stdlib.fragment.light`](light.md) | glows from any shape, neon, LEDs and LED rings, shading, soft shadows, tone mapping |
-| [`pyshader.stdlib.fragment.surface`, `.material`](materials.md) | physically based shading; plastic, rubber, metals, stone, wood, leather, fabric, glass, water, ice |
-| [`pyshader.stdlib.fragment.coords`, `.matrix`, `.pattern`](patterns.md) | centering and polar coordinates, 2D rotation, tiling |
-| [`pyshader.stdlib.fragment.random`, `.noise`, `.cellular`](noise.md) | hashes, value / gradient / simplex noise, fBm, Voronoi |
-| [`pyshader.stdlib.vertex.*`](vertex.md) | 4x4 transforms, quads from `vertex_index`, deformations |
+| [`pyspirv.stdlib.fragment.shaping`, `.easing`](shaping.md) | curves that bend a 0..1 value, and animation easing |
+| [`pyspirv.stdlib.fragment.color`, `.blend`](color.md) | HSB, YUV, palettes, sRGB; layer blend modes |
+| [`pyspirv.stdlib.fragment.shapes`, `.sdf`](shapes.md) | shapes as masks, and 2D signed distance functions |
+| [`pyspirv.stdlib.fragment.light`](light.md) | glows from any shape, neon, LEDs and LED rings, shading, soft shadows, tone mapping |
+| [`pyspirv.stdlib.fragment.surface`, `.material`](materials.md) | physically based shading; plastic, rubber, metals, stone, wood, leather, fabric, glass, water, ice |
+| [`pyspirv.stdlib.fragment.coords`, `.matrix`, `.pattern`](patterns.md) | centering and polar coordinates, 2D rotation, tiling |
+| [`pyspirv.stdlib.fragment.random`, `.noise`, `.cellular`](noise.md) | hashes, value / gradient / simplex noise, fBm, Voronoi |
+| [`pyspirv.stdlib.vertex.*`](vertex.md) | 4x4 transforms, quads from `vertex_index`, deformations |
 
 [Knobs, encoders & sliders](encoders-sliders.md) puts the shapes, materials
 and lights together: value rings, textured knobs, and flat encoders and
@@ -64,7 +64,7 @@ to place them: `sd_circle(p - center, r)`).
 ## Credits
 
 Every module names its sources in its docstring, and the library's
-[CREDITS.md](https://github.com/NucleantUI/pyshader-stdlib/blob/master/CREDITS.md)
+[CREDITS.md](https://github.com/NucleantUI/pyspirv-stdlib/blob/master/CREDITS.md)
 collects them: The Book of Shaders by Patricio Gonzalez Vivo and Jen Lowe,
 whose chapters the `fragment` modules follow; Inigo Quilez's shaping
 functions, distance functions and palettes; simplex noise by Ian McEwan

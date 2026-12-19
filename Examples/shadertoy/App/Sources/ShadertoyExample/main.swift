@@ -1,13 +1,13 @@
 //
 //  ShadertoyExample
 //
-//  Gallery of the ShaderToy ports with the GLSL original and the PyShader
+//  Gallery of the ShaderToy ports with the GLSL original and the PySpirv
 //  version running side by side. A port is right when the two halves match.
 //
 
 import Foundation
 import NucleantUI
-import PyShader
+import PySpirv
 
 enum Palette {
     static let background = Color(red: 0.08, green: 0.09, blue: 0.11)
@@ -19,12 +19,12 @@ enum Palette {
 
 struct Comparison: Identifiable {
     let id: Int
-    /// File name without extension, the same in opengl/ and pyshader/.
+    /// File name without extension, the same in opengl/ and pyspirv/.
     let file: String
     let name: String
     let blurb: String
     let glsl: ShaderFunction
-    let pyshader: ShaderFunction
+    let pyspirv: ShaderFunction
 }
 
 enum Catalog {
@@ -36,7 +36,7 @@ enum Catalog {
         .deletingLastPathComponent()   // App
         .deletingLastPathComponent()   // shadertoy
     static let openglDirectory = root.appendingPathComponent("opengl")
-    static let pyshaderDirectory = root.appendingPathComponent("pyshader")
+    static let pyspirvDirectory = root.appendingPathComponent("pyspirv")
 
     /// Lines put in front of a GLSL source so it compiles under NucleantUI's
     /// compute wrapper: `fwidth` does not exist in a compute shader, and a zero
@@ -46,14 +46,14 @@ enum Catalog {
     ]
 
     static let comparisons: [Comparison] = {
-        let files = (try? FileManager.default.contentsOfDirectory(atPath: pyshaderDirectory.path)) ?? []
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: pyspirvDirectory.path)) ?? []
         return files
             .filter { $0.hasSuffix(".py") }
             .sorted()
             .enumerated()
             .compactMap { index, file in
                 let name = String(file.dropLast(3))
-                guard let python = try? String(contentsOf: pyshaderDirectory.appendingPathComponent(file), encoding: .utf8),
+                guard let python = try? String(contentsOf: pyspirvDirectory.appendingPathComponent(file), encoding: .utf8),
                       let glsl = try? String(contentsOf: openglDirectory.appendingPathComponent(name + ".glsl"), encoding: .utf8)
                 else { return nil }
                 let (title, blurb) = docstring(of: python, fallback: name)
@@ -68,7 +68,7 @@ enum Catalog {
                         functions: (glslPrelude[name] ?? "") + glsl,
                         "mainImage(fragColor, fragCoord); fragColor.a = 1.0;"
                     ),
-                    pyshader: ShaderFunction(pyshader: python)
+                    pyspirv: ShaderFunction(pyspirv: python)
                 )
             }
     }()
@@ -86,7 +86,7 @@ enum Catalog {
     }
 }
 
-/// GLSL on the left, PyShader on the right, same size, same clock.
+/// GLSL on the left, PySpirv on the right, same size, same clock.
 @View
 struct ComparisonScreen {
     let entry: Comparison
@@ -98,7 +98,7 @@ struct ComparisonScreen {
                     .font(.footnote)
                     .foregroundColor(.secondary)
                 Spacer()
-                Text("opengl/\(entry.file).glsl  ·  pyshader/\(entry.file).py")
+                Text("opengl/\(entry.file).glsl  ·  pyspirv/\(entry.file).py")
                     .font(.footnote)
                     .foregroundColor(.secondary)
             }
@@ -112,9 +112,9 @@ struct ComparisonScreen {
                         .cornerRadius(10)
                 }
                 VStack(spacing: 6) {
-                    Text("PyShader (pyshader/)")
+                    Text("PySpirv (pyspirv/)")
                         .font(.headline)
-                    Shader(entry.pyshader)
+                    Shader(entry.pyspirv)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .cornerRadius(10)
                 }
@@ -129,12 +129,12 @@ struct GalleryScreen {
     var body: some View {
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("\(Catalog.comparisons.count) ShaderToy shaders — thumbnails are the PyShader ports; open one to see it beside the GLSL original.")
+                Text("\(Catalog.comparisons.count) ShaderToy shaders — thumbnails are the PySpirv ports; open one to see it beside the GLSL original.")
                     .font(.footnote)
                     .foregroundColor(.secondary)
 
                 if Catalog.comparisons.isEmpty {
-                    Text("No shader pairs found under \(Catalog.root.path) — expected opengl/NAME.glsl and pyshader/NAME.py.")
+                    Text("No shader pairs found under \(Catalog.root.path) — expected opengl/NAME.glsl and pyspirv/NAME.py.")
                         .font(.footnote)
                         .foregroundColor(.secondary)
                 }
@@ -144,7 +144,7 @@ struct GalleryScreen {
                         ComparisonScreen(entry: entry)
                     } label: {
                         HStack(spacing: 14) {
-                            Shader(entry.pyshader)
+                            Shader(entry.pyspirv)
                                 .frame(width: 120, height: 68)
                                 .cornerRadius(6)
 
@@ -174,11 +174,11 @@ struct GalleryScreen {
     }
 }
 
-/// `PYSHADER_EXAMPLE_START=<file name without .py>` opens that comparison directly.
+/// `PYSPIRV_EXAMPLE_START=<file name without .py>` opens that comparison directly.
 @View
 struct StartScreen {
     var body: some View {
-        let start = ProcessInfo.processInfo.environment["PYSHADER_EXAMPLE_START"]
+        let start = ProcessInfo.processInfo.environment["PYSPIRV_EXAMPLE_START"]
         if let start, let entry = Catalog.comparisons.first(where: { $0.file == start }) {
             ComparisonScreen(entry: entry)
         } else {
@@ -189,7 +189,7 @@ struct StartScreen {
 
 struct ShadertoyApp: NucleantApp {
     var body: some Scene {
-        WindowGroup("PyShader × ShaderToy", width: 1100, height: 640) {
+        WindowGroup("PySpirv × ShaderToy", width: 1100, height: 640) {
             NavigationStack("ShaderToy ports") {
                 StartScreen()
             }

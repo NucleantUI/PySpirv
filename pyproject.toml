@@ -1,7 +1,7 @@
 [project]
-name = "pyshader"
-version = "0.0.9"
-description = "Python-syntax shader API: typed stubs for the PyShader compiler, and a build backend that compiles shaders into wheels"
+name = "pyspirv"
+version = "0.0.1"
+description = "Python-syntax shader API: typed stubs for the PySpirv compiler, and a build backend that compiles shaders into wheels"
 readme = "README.md"
 requires-python = ">=3.13"
 license = { text = "MIT" }
@@ -12,21 +12,21 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build]
 # The compiler the build backend runs; built by scripts/build_wasm.py, not committed.
-artifacts = ["src/pyshader_builder/pyshader.wasm"]
-exclude = ["src/pyshader_builder/plan.md"]
+artifacts = ["src/pyspirv_builder/pyspirv.wasm"]
+exclude = ["src/pyspirv_builder/plan.md"]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/pyshader", "src/pyshader_builder"]
+packages = ["src/pyspirv", "src/pyspirv_builder"]
 
 [dependency-groups]
 test = ["pytest>=8", "wasmtime>=25"]
 docs = [
     "mkdocs-material>=9.5",
-    "mkdocs-pyshader",
-    # The previews can import it: the plugin ships every installed PyShader module.
-    "pyshader-stdlib",
+    "mkdocs-pyspirv",
+    # The previews can import it: the plugin ships every installed PySpirv module.
+    "pyspirv-stdlib",
 ]
 
 [tool.uv.sources]
-mkdocs-pyshader = { path = "mkdocs-pyshader", editable = true }
-pyshader-stdlib = { git = "https://github.com/NucleantUI/pyshader-stdlib", branch = "master" }
+mkdocs-pyspirv = { path = "mkdocs-pyspirv", editable = true }
+pyspirv-stdlib = { git = "https://github.com/NucleantUI/pyspirv-stdlib", branch = "master" }

@@ -2,7 +2,7 @@
 image under the shader, which layer() reads. `strength` is a shader argument,
 a uniform the app sets."""
 
-from pyshader import *
+from pyspirv import *
 
 
 def main(uv: float2, resolution: float2, mouse: float2, time: float, strength: float) -> float4:

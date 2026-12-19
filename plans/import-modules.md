@@ -1,7 +1,7 @@
 # allow importing modules
 
-we should now support the ability to write pyshader modules which a pyshader script can import
-ofcourse same rules applies as before only works with things from pyshader module
+we should now support the ability to write pyspirv modules which a pyspirv script can import
+ofcourse same rules applies as before only works with things from pyspirv module
 we cant use builtin libs or any other python libs as before..
 
 and ofc all modules need to be in some agreeded area
@@ -11,8 +11,8 @@ and uv supported..
 
 how should it work..
 
-* when imports besides pyshader is detected
+* when imports besides pyspirv is detected
 locate the file that matches the module import
 then by PySwiftAst find and extract the imports (should only fetch of what is used, soo wildcard * doesnt mean include all, only what is used in the code or module)
-then just include it in the final spirv code as if it was written in the main pyshader itself.
+then just include it in the final spirv code as if it was written in the main pyspirv itself.
 

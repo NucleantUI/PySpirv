@@ -5,9 +5,9 @@ value. Hashes scatter, noise flows, and cellular noise breaks the plane into
 cells.
 
 ```py
-from pyshader.stdlib.fragment.random import random, hash22
-from pyshader.stdlib.fragment.noise import simplex_noise, fbm
-from pyshader.stdlib.fragment.cellular import voronoi
+from pyspirv.stdlib.fragment.random import random, hash22
+from pyspirv.stdlib.fragment.noise import simplex_noise, fbm
+from pyspirv.stdlib.fragment.cellular import voronoi
 ```
 
 ## Nine kinds
@@ -17,11 +17,11 @@ One per cell. Top row: `random` per pixel, `random` per grid cell, and
 and `simplex_noise3`, animated through its third axis. Bottom row: `fbm`,
 `turbulence` and `ridge`, each five octaves.
 
-```pyshader height="380"
-from pyshader import *
-from pyshader.stdlib.fragment.random import random, hash32
-from pyshader.stdlib.fragment.noise import value_noise, gradient_noise, simplex_noise3, fbm, turbulence, ridge
-from pyshader.stdlib.fragment.pattern import tile, tile_index
+```pyspirv height="380"
+from pyspirv import *
+from pyspirv.stdlib.fragment.random import random, hash32
+from pyspirv.stdlib.fragment.noise import value_noise, gradient_noise, simplex_noise3, fbm, turbulence, ridge
+from pyspirv.stdlib.fragment.pattern import tile, tile_index
 
 
 def panel(i: float, st: float2, time: float) -> float3:
@@ -54,7 +54,7 @@ def main(uv: float2, time: float) -> float4:
     return float4(color * edge, 1.0)
 ```
 
-```pyshader-api module="pyshader.stdlib.fragment.random"
+```pyspirv-api module="pyspirv.stdlib.fragment.random"
 ```
 
 ## Noise at work
@@ -63,10 +63,10 @@ Layered noise makes most natural things. A domain warp feeds `fbm` its own
 output to make marble, and `ridge` noise in the bottom half makes a mountain
 skyline, shaded by height.
 
-```pyshader height="320"
-from pyshader import *
-from pyshader.stdlib.fragment.noise import fbm, ridge
-from pyshader.stdlib.fragment.color import palette
+```pyspirv height="320"
+from pyspirv import *
+from pyspirv.stdlib.fragment.noise import fbm, ridge
+from pyspirv.stdlib.fragment.color import palette
 
 
 def main(uv: float2, time: float, resolution: float2) -> float4:
@@ -80,7 +80,7 @@ def main(uv: float2, time: float, resolution: float2) -> float4:
     return float4(mix(sky, ground, hills), 1.0)
 ```
 
-```pyshader-api module="pyshader.stdlib.fragment.noise"
+```pyspirv-api module="pyspirv.stdlib.fragment.noise"
 ```
 
 ## Cellular noise
@@ -91,10 +91,10 @@ and `voronoi` gives the distance to the cell's border and the offset to its
 point. All take `time` to move the points. Left to right: `cellular`,
 `cellular2`, `voronoi` with a color per cell.
 
-```pyshader height="260"
-from pyshader import *
-from pyshader.stdlib.fragment.cellular import cellular, cellular2, voronoi
-from pyshader.stdlib.fragment.random import hash32
+```pyspirv height="260"
+from pyspirv import *
+from pyspirv.stdlib.fragment.cellular import cellular, cellular2, voronoi
+from pyspirv.stdlib.fragment.random import hash32
 
 
 def main(uv: float2, time: float, resolution: float2) -> float4:
@@ -114,5 +114,5 @@ def main(uv: float2, time: float, resolution: float2) -> float4:
     return float4(color * edge, 1.0)
 ```
 
-```pyshader-api module="pyshader.stdlib.fragment.cellular"
+```pyspirv-api module="pyspirv.stdlib.fragment.cellular"
 ```

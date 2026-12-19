@@ -1,6 +1,6 @@
 """A local module: the shaders beside it import it like any Python module."""
 
-from pyshader import *
+from pyspirv import *
 
 
 def cosine(t: float) -> float3:

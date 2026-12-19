@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Build the two wasm modules the docs' WebGPU preview runs in the browser.
 
-  PyShaderWasm/  Swift, WASI reactor: Python source -> SPIR-V (pyshader.wasm)
+  PySpirvWasm/  Swift, WASI reactor: Python source -> SPIR-V (pyspirv.wasm)
   NagaWasm/      Rust: SPIR-V -> WGSL (naga.wasm)
 
-Both land in mkdocs-pyshader/mkdocs_pyshader/assets/; pyshader.wasm also in
-src/pyshader_builder/, where the PEP 517 build backend runs it. Needs a wasm Swift SDK
+Both land in mkdocs-pyspirv/mkdocs_pyspirv/assets/; pyspirv.wasm also in
+src/pyspirv_builder/, where the PEP 517 build backend runs it. Needs a wasm Swift SDK
 (`swift sdk list` shows one ending in `_wasm`; its toolchain is picked via
 swiftly when the default one differs) and the wasm32-unknown-unknown Rust
 target (`rustup target add wasm32-unknown-unknown`). wasm-opt is used when on
-PATH. Overrides: PYSHADER_SWIFT, PYSHADER_WASM_SDK.
+PATH. Overrides: PYSPIRV_SWIFT, PYSPIRV_WASM_SDK.
 """
 
 from __future__ import annotations
@@ -23,12 +23,12 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-ASSETS = ROOT / "mkdocs-pyshader" / "mkdocs_pyshader" / "assets"
-# The Python build backend runs the compiler from here (pyshader_builder).
-BUILDER = ROOT / "src" / "pyshader_builder"
+ASSETS = ROOT / "mkdocs-pyspirv" / "mkdocs_pyspirv" / "assets"
+# The Python build backend runs the compiler from here (pyspirv_builder).
+BUILDER = ROOT / "src" / "pyspirv_builder"
 
-SWIFT_PACKAGE = ROOT / "PyShaderWasm"
-SWIFT_PRODUCT = "PyShaderWasm"
+SWIFT_PACKAGE = ROOT / "PySpirvWasm"
+SWIFT_PRODUCT = "PySpirvWasm"
 SWIFT_BUILT = SWIFT_PACKAGE / ".build" / "wasm32-unknown-wasip1" / "release" / f"{SWIFT_PRODUCT}.wasm"
 # Reactor model (the host calls _initialize, then the exports), no debug info, size-optimised.
 SWIFT_FLAGS = [
@@ -76,7 +76,7 @@ def resolve_swift(swift: str) -> tuple[list[str], str]:
         raise BuildError(
             "No wasm Swift SDK installed. See https://www.swift.org/documentation/articles/wasm-getting-started.html"
         )
-    requested = os.environ.get("PYSHADER_WASM_SDK")
+    requested = os.environ.get("PYSPIRV_WASM_SDK")
     if requested:
         if requested not in sdks:
             raise BuildError(f"Swift SDK {requested!r} not found. Available: {sdks}")
@@ -94,12 +94,12 @@ def resolve_swift(swift: str) -> tuple[list[str], str]:
             return ["swiftly", "run", f"+{match.group(1)}", swift], sdk
     raise BuildError(
         f"Swift toolchain {toolchain} matches none of the installed wasm SDKs ({sdks}). "
-        "Install the matching toolchain (`swiftly install <version>`) or set PYSHADER_WASM_SDK."
+        "Install the matching toolchain (`swiftly install <version>`) or set PYSPIRV_WASM_SDK."
     )
 
 
 def build_swift() -> Path:
-    swift = os.environ.get("PYSHADER_SWIFT", "swift")
+    swift = os.environ.get("PYSPIRV_SWIFT", "swift")
     if shutil.which(swift) is None:
         raise BuildError(f"{swift!r} not found on PATH")
     prefix, sdk = resolve_swift(swift)
@@ -152,9 +152,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.only != "rust":
-            built = install(build_swift(), "pyshader.wasm", not args.no_opt)
-            shutil.copy2(built, BUILDER / "pyshader.wasm")
-            print(f"wrote {BUILDER / 'pyshader.wasm'}")
+            built = install(build_swift(), "pyspirv.wasm", not args.no_opt)
+            shutil.copy2(built, BUILDER / "pyspirv.wasm")
+            print(f"wrote {BUILDER / 'pyspirv.wasm'}")
         if args.only != "swift":
             install(build_rust(), "naga.wasm", not args.no_opt)
     except BuildError as error:

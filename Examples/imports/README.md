@@ -1,6 +1,6 @@
 # Imports
 
-The example the [imports tutorial](https://nucleantui.github.io/PyShader/tutorials/imports/) builds:
+The example the [imports tutorial](https://nucleantui.github.io/PySpirv/tutorials/imports/) builds:
 a shader, `orbit.py`, and the modules beside it.
 
 | File | What it shows |
@@ -11,7 +11,7 @@ a shader, `orbit.py`, and the modules beside it.
 | `orbit.py` | the shader importing all three |
 
 ```sh
-swift run pyshaderc Examples/imports/orbit.py --target compute
+swift run pyspirvc Examples/imports/orbit.py --target compute
 ```
 
 Only what `orbit.py` uses ends up in the SPIR-V: `palette.ramp` (with the

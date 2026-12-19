@@ -2,13 +2,13 @@
 # Compiles every Examples/*.py and validates the SPIR-V with spirv-val.
 set -e
 cd "$(dirname "$0")/.."
-swift build --product pyshaderc >/dev/null 2>&1
-bin=$(swift build --product pyshaderc --show-bin-path 2>/dev/null)
+swift build --product pyspirvc >/dev/null 2>&1
+bin=$(swift build --product pyspirvc --show-bin-path 2>/dev/null)
 out=$(mktemp -d)
 status=0
 for f in Examples/*.py; do
     name=$(basename "$f" .py)
-    if "$bin/pyshaderc" "$f" -o "$out/$name.spv" >/dev/null; then
+    if "$bin/pyspirvc" "$f" -o "$out/$name.spv" >/dev/null; then
         if spirv-val --target-env vulkan1.0 "$out/$name.spv"; then
             echo "ok    $f"
         else
@@ -20,7 +20,7 @@ for f in Examples/*.py; do
 done
 for f in Examples/compute/*.py; do
     name=$(basename "$f" .py)
-    if "$bin/pyshaderc" "$f" --target compute --content --arg gain:float --arg tint:float4 --arg mins:floatArray -o "$out/$name.spv" >/dev/null; then
+    if "$bin/pyspirvc" "$f" --target compute --content --arg gain:float --arg tint:float4 --arg mins:floatArray -o "$out/$name.spv" >/dev/null; then
         if spirv-val --target-env vulkan1.0 "$out/$name.spv"; then
             echo "ok    $f (compute)"
         else

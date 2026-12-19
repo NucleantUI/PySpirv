@@ -6,8 +6,8 @@ the distance to the shape's edge (negative inside), from which outlines,
 glows, unions and smooth blends follow.
 
 ```py
-from pyshader.stdlib.fragment.shapes import circle, star, rounded_rect
-import pyshader.stdlib.fragment.sdf as sdf       # sdf.sd_box(p, half_size)
+from pyspirv.stdlib.fragment.shapes import circle, star, rounded_rect
+import pyspirv.stdlib.fragment.sdf as sdf       # sdf.sd_box(p, half_size)
 ```
 
 ## Masks
@@ -17,10 +17,10 @@ Sixteen masks, one per cell, each turning slowly. Top row: `rect`,
 `hexagon`. Bottom row: `star`, `heart`, `crescent`, `lens`, `egg`, `pie`,
 `flower` and `gear`.
 
-```pyshader aspect="4:1"
-from pyshader import *
-from pyshader.stdlib.fragment.shapes import *
-from pyshader.stdlib.fragment.matrix import rotate_around
+```pyspirv aspect="4:1"
+from pyspirv import *
+from pyspirv.stdlib.fragment.shapes import *
+from pyspirv.stdlib.fragment.matrix import rotate_around
 
 
 def mask(i: float, st: float2, time: float) -> float:
@@ -69,7 +69,7 @@ def main(uv: float2, time: float) -> float4:
     return float4(mix(float3(shade), float3(0.95, 0.75, 0.35), m), 1.0)
 ```
 
-```pyshader-api module="pyshader.stdlib.fragment.shapes"
+```pyspirv-api module="pyspirv.stdlib.fragment.shapes"
 ```
 
 ## Distance fields
@@ -80,10 +80,10 @@ band every 0.05 and the edge in white. The shape changes every two seconds:
 `sd_egg`, `sd_heart`, `sd_horseshoe`, `sd_polygon` over a list of corners,
 and `sd_bezier`.
 
-```pyshader height="340"
-from pyshader import *
-import pyshader.stdlib.fragment.sdf as sdf
-from pyshader.stdlib.fragment.coords import centered
+```pyspirv height="340"
+from pyspirv import *
+import pyspirv.stdlib.fragment.sdf as sdf
+from pyspirv.stdlib.fragment.coords import centered
 
 ZIGZAG = [float2(-0.6, -0.4), float2(-0.2, 0.3), float2(0.0, -0.1), float2(0.2, 0.3), float2(0.6, -0.4)]
 
@@ -127,9 +127,9 @@ Bottom row: `sd_quadratic_circle`, `sd_stairs`, `sd_parabola_segment`,
 A shape made for a size of about 1 is drawn smaller by scaling p and the
 distance alike: `sdf.sd_cool_s(p * 2.5) / 2.5`.
 
-```pyshader aspect="3:1"
-from pyshader import *
-import pyshader.stdlib.fragment.sdf as sdf
+```pyspirv aspect="3:1"
+from pyspirv import *
+import pyspirv.stdlib.fragment.sdf as sdf
 
 SHIELD = [float3(0.0, -0.36, 0.22), float3(0.3, 0.26, -0.15), float3(-0.3, 0.26, 0.22)]
 
@@ -185,10 +185,10 @@ outward when the corners run counterclockwise, and a negative one inward.
 Any outline of lines and arcs is one call, and its distance is exact. Here
 each edge's bulge swings between -0.6 and 0.6, out of step with the others:
 
-```pyshader height="300"
-from pyshader import *
-import pyshader.stdlib.fragment.sdf as sdf
-from pyshader.stdlib.fragment.coords import centered
+```pyspirv height="300"
+from pyspirv import *
+import pyspirv.stdlib.fragment.sdf as sdf
+from pyspirv.stdlib.fragment.coords import centered
 
 
 def main(uv: float2, time: float, resolution: float2) -> float4:
@@ -222,9 +222,9 @@ a shape into its outline, and `fill_smooth` / `stroke_smooth` turn a
 distance into a mask. Left to right: union, smooth union, smooth subtract,
 smooth intersect.
 
-```pyshader height="240"
-from pyshader import *
-import pyshader.stdlib.fragment.sdf as sdf
+```pyspirv height="240"
+from pyspirv import *
+import pyspirv.stdlib.fragment.sdf as sdf
 
 
 def combine(i: float, a: float, b: float) -> float:
@@ -258,10 +258,10 @@ the point they return appears in every cell. `op_repeat` fills a grid,
 `count = (n, 0)`), and `op_repeat_polar` turns one copy, placed along +x,
 `count` times around the origin. Left to right: each of them.
 
-```pyshader aspect="3:1"
-from pyshader import *
-import pyshader.stdlib.fragment.sdf as sdf
-from pyshader.stdlib.fragment.matrix import rotate2d
+```pyspirv aspect="3:1"
+from pyspirv import *
+import pyspirv.stdlib.fragment.sdf as sdf
+from pyspirv.stdlib.fragment.matrix import rotate2d
 
 
 def shape(i: float, p: float2, time: float) -> float:
@@ -300,9 +300,9 @@ for a wing and a segment for an antenna, drawn for the right half and
 mirrored, a gap cut around a capsule body) and a strap (a rounded box, a row
 of holes).
 
-```pyshader aspect="2:1"
-from pyshader import *
-import pyshader.stdlib.fragment.sdf as sdf
+```pyspirv aspect="2:1"
+from pyspirv import *
+import pyspirv.stdlib.fragment.sdf as sdf
 
 SHIELD = [float3(0.0, -0.36, 0.22), float3(0.3, 0.26, -0.15), float3(-0.3, 0.26, 0.22)]
 
@@ -386,5 +386,5 @@ def main(uv: float2, time: float, resolution: float2) -> float4:
     return float4(color, 1.0)
 ```
 
-```pyshader-api module="pyshader.stdlib.fragment.sdf"
+```pyspirv-api module="pyspirv.stdlib.fragment.sdf"
 ```

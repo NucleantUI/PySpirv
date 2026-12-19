@@ -1,5 +1,5 @@
 """Light falloffs for distance fields: d is 0 on a shape's edge."""
-from pyshader import *
+from pyspirv import *
 
 
 def glow(d: float, width: float) -> float:

@@ -1,6 +1,6 @@
 # Vector types
 
-PyShader types follow Metal's spelling: `<scalar><N>` with N in 2...4. Type names
+PySpirv types follow Metal's spelling: `<scalar><N>` with N in 2...4. Type names
 are also constructors.
 
 | Scalar   | SPIR-V              | Vectors                       | Notes |

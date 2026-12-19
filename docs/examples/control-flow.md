@@ -4,5 +4,5 @@
 early `return` and nested loops, in one shader. The pointer moves the
 highlight.
 
-```pyshader file="Examples/control_flow.py"
+```pyspirv file="Examples/control_flow.py"
 ```

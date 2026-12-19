@@ -1,7 +1,7 @@
 """Bloom as a `.shader(_:)` effect: threshold the bright pixels of layer(),
 gaussian-blur them with a tap loop, then add the glow under/around the
 original - additive, so it also shows on top of an opaque background."""
-from pyshader import *
+from pyspirv import *
 
 
 THRESHOLD = 0.45   # brightness where glow starts

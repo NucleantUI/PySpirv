@@ -1,6 +1,6 @@
 # Types
 
-PyShader types follow Metal's spelling: `<scalar><N>` with N in 2…4. Type
+PySpirv types follow Metal's spelling: `<scalar><N>` with N in 2…4. Type
 names are also constructors.
 
 | Scalar   | SPIR-V              | Vectors                       | Notes |
@@ -97,7 +97,7 @@ In `a <op> b` the operands are brought to a common type:
 
 ## In use
 
-```pyshader
+```pyspirv
 def main(uv: float2, time: float) -> float4:
     p = uv * 2.0 - 1.0                       # float2
     cell = int2(floor(uv * 8.0))             # explicit float -> int

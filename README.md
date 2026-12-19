@@ -1,9 +1,9 @@
-# PyShader
+# PySpirv
 
 Shaders in Python syntax, compiled straight to SPIR-V. No GLSL in between.
 
 ```py
-from pyshader import *
+from pyspirv import *
 
 def main(uv: float2, time: float) -> float4:
     color = float4(1, 0, 0, 1)
@@ -14,7 +14,7 @@ def main(uv: float2, time: float) -> float4:
 
 `main` runs once per pixel and returns its colour. It takes what it needs by
 parameter name — `uv`, `frag_coord`, `time`, `resolution`, `mouse`, … — and
-the compiler wires those up. `from pyshader import *` is for the editor
+the compiler wires those up. `from pyspirv import *` is for the editor
 (completion, type errors); the compiler ignores it.
 
 ## The language
@@ -111,8 +111,8 @@ def march(p: float3) -> float:
     return length(p) - 1.0
 ```
 
-No recursion (SPIR-V forbids it), no imports besides `pyshader` and
-[PyShader modules](#modules), no
+No recursion (SPIR-V forbids it), no imports besides `pyspirv` and
+[PySpirv modules](#modules), no
 decorators besides the `@inline` / `@noinline` hints, no default parameter
 values, and keyword arguments only when constructing a class. Classes are plain structs (see
 [Vertex + fragment](#vertex--fragment)).
@@ -252,7 +252,7 @@ graphics module's entry points are `vertex_main` and `fragment_main`:
 
 ### Modules
 
-A shader can import other PyShader modules — `.py` files in the same subset.
+A shader can import other PySpirv modules — `.py` files in the same subset.
 Only what it uses is compiled in, as if written there, under the module's
 qualified name (`noise.fbm`), so two modules' `hash` never clash.
 
@@ -264,9 +264,9 @@ from shaderlib.sdf import *    # only the names the code uses
 
 Modules are found next to the shader and in a site-packages folder —
 `modules:` / `--site-packages`, by default the nearest uv `.venv`'s: a library is a normal package with a
-`pyproject.toml` that declares itself under the `pyshader.modules` entry
-point, so `uv add pyshader-noise` is all a shader project needs. See
-[Modules](https://nucleantui.github.io/PyShader/language/modules/) and
+`pyproject.toml` that declares itself under the `pyspirv.modules` entry
+point, so `uv add pyspirv-noise` is all a shader project needs. See
+[Modules](https://nucleantui.github.io/PySpirv/language/modules/) and
 [Examples/modules/](Examples/modules/).
 
 ## Examples
@@ -274,43 +274,43 @@ point, so `uv add pyshader-noise` is all a shader project needs. See
 - [Examples/](Examples/) — one file per feature, all validated with `spirv-val` in the tests.
 - [Examples/graphics/](Examples/graphics/) — a vertex + fragment module: Baby Lights' instanced glows.
 - [Examples/modules/](Examples/modules/) — a uv shader project importing a local module and a shader library.
-- [Examples/precompiled/](Examples/precompiled/) — a package whose shaders the build plugin compiles from `pyshader.toml`.
+- [Examples/precompiled/](Examples/precompiled/) — a package whose shaders the build plugin compiles from `pyspirv.toml`.
 - [Examples/shadertoy/](Examples/shadertoy/) — four ShaderToy shaders in GLSL
-  and PyShader side by side, plus an app that runs each pair next to each
+  and PySpirv side by side, plus an app that runs each pair next to each
   other. [Its README](Examples/shadertoy/README.md) lists what porting needed.
 - [Examples/NucleantUIExample/](Examples/NucleantUIExample/) — a
   gallery of `.py` shaders and `.py` effects in a NucleantUI window.
 - [Examples/liquid_glass/](Examples/liquid_glass/) — a home screen whose
   app icons are liquid glass, each its own `.shader` effect.
 - [Examples/kivy_shaders/](Examples/kivy_shaders/) — a Kivy app whose shaders
-  are PyShader modules, compiled to OpenGL ES 2 by the Python build backend.
+  are PySpirv modules, compiled to OpenGL ES 2 by the Python build backend.
 
 ## Editor
 
-The repo is the `pyshader` Python package ([src/pyshader/](src/pyshader/)):
+The repo is the `pyspirv` Python package ([src/pyspirv/](src/pyspirv/)):
 typed stubs for every type and builtin, generated from the same list the
 compiler implements.
 
 ```sh
-uv pip install -e .               # or: uv add --editable path/to/PyShader
+uv pip install -e .               # or: uv add --editable path/to/PySpirv
 uv run scripts/generate_stub.py   # regenerate after changing the API
 ```
 
 ## Compiling
 
 ```swift
-import PyShader
+import PySpirv
 
-let shader = try PyShader.compile(source)                             // fragment, NucleantVulkan VKShader layout
-let compute = try PyShader.compile(source, target: .nucleantUI)  // compute, NucleantUI Shader layout
-let file = try PyShader.compile(contentsOf: url, target: .nucleantUI) // a .py file; its imports found beside it and in .venv
+let shader = try PySpirv.compile(source)                             // fragment, NucleantVulkan VKShader layout
+let compute = try PySpirv.compile(source, target: .nucleantUI)  // compute, NucleantUI Shader layout
+let file = try PySpirv.compile(contentsOf: url, target: .nucleantUI) // a .py file; its imports found beside it and in .venv
 shader.spirv        // [UInt32] for vkCreateShaderModule
 ```
 
 Or from the command line:
 
 ```sh
-swift run pyshaderc shader.py -o shader.spv [--target compute --content-top-down --arg name:float4] [--site-packages dir] [--optimize -O]
+swift run pyspirvc shader.py -o shader.spv [--target compute --content-top-down --arg name:float4] [--site-packages dir] [--optimize -O]
 ```
 
 Three targets, same Python: `.fragment(FragmentInterface)` for a fragment stage
@@ -321,15 +321,15 @@ vertex + fragment pair in one module (NucleantVulkan's `VertFragShaderNode`);
 `CompiledShader.vertexEntryPoint` names the second entry point. Bindings and
 argument declarations are properties of the interface structs.
 
-In NucleantUI, `ShaderFunction(pyshader: source)` goes wherever a
+In NucleantUI, `ShaderFunction(pyspirv: source)` goes wherever a
 `ShaderFunction` goes — `Shader(...)`, `.shader(_:)`, `arguments:` — and
-`VertexShaderFunction(pyshader: source)` into a `VertexShader(...)`.
+`VertexShaderFunction(pyspirv: source)` into a `VertexShader(...)`.
 
-Or ahead of time, from a `pyshader.toml` at the root of a package that lists
-each shader and the `.spv` it becomes: `PyShaderBuildPlugin` compiles them
+Or ahead of time, from a `pyspirv.toml` at the root of a package that lists
+each shader and the `.spv` it becomes: `PySpirvBuildPlugin` compiles them
 on every build into the target's resources, and
-`swift package pyshader-compile` writes them into the package. See
-[Package plugins](https://nucleantui.github.io/PyShader/compiler/plugins/).
+`swift package pyspirv-compile` writes them into the package. See
+[Package plugins](https://nucleantui.github.io/PySpirv/compiler/plugins/).
 
 ```toml
 [clouds]
@@ -341,7 +341,7 @@ target = "compute"
 ### OpenGL ES 2 and Python projects
 
 The same Python compiles to OpenGL ES 2 (GLSL ES 1.00):
-`PyShader.compileGLES2(...)`, `pyshaderc --format gles2`, or `format = "gles2"`
+`PySpirv.compileGLES2(...)`, `pyspirvc --format gles2`, or `format = "gles2"`
 in a section. The result is a `.vert` and a `.frag`, or with `single-file` one
 file holding both. The names the stages declare (attributes, varyings, the
 content sampler) and the vertex stage's matrices are options, so they link
@@ -349,36 +349,36 @@ into the app's own program; Kivy's settings are in the docs. It is the
 SPIR-V, written as GLSL ES 1.00 by `Spirv2GLSL`, which (with `spirv2glslc`)
 translates any compiler's SPIR-V. What OpenGL ES 2 cannot express (`while`,
 unsigned and bitwise integers, indices computed at run time…) is an error at
-its line. See [OpenGL ES 2](https://nucleantui.github.io/PyShader/compiler/gles2/).
+its line. See [OpenGL ES 2](https://nucleantui.github.io/PySpirv/compiler/gles2/).
 
 A Python project compiles its shaders into its wheel with the build backend
-the `pyshader` package ships, `pyshader_builder`. It reads the same tables from
-`[tool.pyshader]` (or a `pyshader.toml`) and runs the compiler as WebAssembly,
+the `pyspirv` package ships, `pyspirv_builder`. It reads the same tables from
+`[tool.pyspirv]` (or a `pyspirv.toml`) and runs the compiler as WebAssembly,
 so no Swift toolchain is needed. See
-[Python build backend](https://nucleantui.github.io/PyShader/compiler/build-backend/).
+[Python build backend](https://nucleantui.github.io/PySpirv/compiler/build-backend/).
 
 ```toml
 [build-system]
-requires = ["pyshader"]
-build-backend = "pyshader_builder"
+requires = ["pyspirv"]
+build-backend = "pyspirv_builder"
 
-[tool.pyshader.glow]
+[tool.pyspirv.glow]
 source = "src/myapp/shaders/glow.py"
 output = "src/myapp/shaders/glow"      # glow.vert and glow.frag
 target = "compute"
 format = "gles2"
 ```
 
-Settings several shaders share go once in `[tool.pyshader.globals]`; each
+Settings several shaders share go once in `[tool.pyspirv.globals]`; each
 section starts from it and overrides what it sets itself.
 
 ## Decompiling
 
-`Spirv2PyShader` goes the other way: a SPIR-V fragment stage back to
-PyShader source. It is how a GLSL shader becomes a PyShader one without
+`Spirv2PySpirv` goes the other way: a SPIR-V fragment stage back to
+PySpirv source. It is how a GLSL shader becomes a PySpirv one without
 porting it by hand — compile the GLSL with `glslangValidator` against the
 same interface, decompile, tidy up. For ShaderToy code the docs do it in
-the browser: [GLSL to PyShader](https://nucleantui.github.io/PyShader/convert/).
+the browser: [GLSL to PySpirv](https://nucleantui.github.io/PySpirv/convert/).
 
 ```sh
 swift run spirv2py shader.spv -o shader.py [--rename iTime=time]...
@@ -386,11 +386,11 @@ swift run spirv2py shader.spv --shadertoy   # compiled with ShaderToy.wrap: the 
 ```
 
 ```swift
-import Spirv2PyShader
+import Spirv2PySpirv
 
-let py = try Spirv2PyShader.decompile(words)          // or a .spv file's Data
-py.source                                             // PyShader
-py.warnings                                           // constructs with no exact PyShader spelling
+let py = try Spirv2PySpirv.decompile(words)          // or a .spv file's Data
+py.source                                             // PySpirv
+py.warnings                                           // constructs with no exact PySpirv spelling
 ```
 
 Interface variables are named through the `FragmentInterface` (default
@@ -400,25 +400,25 @@ describe keeps its SPIR-V name, with a warning, or takes the `--rename` one.
 GLSL `out` parameters become tuple returns, uniforms read inside helpers are
 threaded in as parameters, `for (int i = 0; i < n; ++i)` comes back as
 `for i in range(n)`, `a && b` as `a and b` — the shape the hand ports in
-[Examples/shadertoy/pyshader/](Examples/shadertoy/pyshader/) have. The tests
+[Examples/shadertoy/pyspirv/](Examples/shadertoy/pyspirv/) have. The tests
 send every ShaderToy example through glslang, the decompiler and the compiler.
 
 Only fragment stages are handled. Module-level (`Private`) variables come
 back as module variables with `global`. Textures are reported rather than
 translated, since the fragment target has none. An instruction with no
-PyShader spelling is refused with an error that names its opcode.
+PySpirv spelling is refused with an error that names its opcode.
 
 ## Documentation
 
 The docs site (MkDocs + Material) lives in [docs/](docs/) and runs every
 example live in the browser: the compiler built to WebAssembly compiles the
 page's Python to SPIR-V, naga turns it into WGSL, WebGPU draws it. The
-[mkdocs-pyshader](mkdocs-pyshader/) plugin provides the `pyshader`,
-`pyshader-preview` and `pyshader-edit` (Monaco) fences.
+[mkdocs-pyspirv](mkdocs-pyspirv/) plugin provides the `pyspirv`,
+`pyspirv-preview` and `pyspirv-edit` (Monaco) fences.
 
 ```sh
 uv sync --group docs            # mkdocs-material + the plugin
-python3 scripts/build_wasm.py   # PyShaderWasm/ (wasm Swift SDK) and NagaWasm/ (Rust) -> plugin assets
+python3 scripts/build_wasm.py   # PySpirvWasm/ (wasm Swift SDK) and NagaWasm/ (Rust) -> plugin assets
 node scripts/check_docs.mjs     # every snippet in docs/ through both wasm modules
 uv run mkdocs serve
 ```
@@ -427,13 +427,13 @@ uv run mkdocs serve
 
 ```sh
 swift test                          # every example through spirv-val; ShaderToy GLSL through glslang and back
-uv run scripts/build_wasm.py --only swift   # src/pyshader_builder/pyshader.wasm, for the build backend
+uv run scripts/build_wasm.py --only swift   # src/pyspirv_builder/pyspirv.wasm, for the build backend
 uv run --group test pytest python-tests     # the build backend
 ./scripts/validate_examples.sh
 ```
 
-Targets: `PyShader` is the compiler; `Spirv2PyShader` the decompiler;
-`pyshaderc` and `spirv2py` their command lines. The SPIR-V opcode and enum
+Targets: `PySpirv` is the compiler; `Spirv2PySpirv` the decompiler;
+`pyspirvc` and `spirv2py` their command lines. The SPIR-V opcode and enum
 tables (generated from the Khronos grammar, so every instruction and operand
 value has a name), the instruction encoding and a word-stream reader, shared
 by both directions, live in

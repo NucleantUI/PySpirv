@@ -4,8 +4,8 @@ Curves that take a value in 0..1 and bend it: for drawing lines and
 gradients that are not straight, for falloffs and pulses, and for animation.
 
 ```py
-from pyshader.stdlib.fragment.shaping import gain, cubic_pulse, plot
-from pyshader.stdlib.fragment import easing        # easing.bounce_out(t)
+from pyspirv.stdlib.fragment.shaping import gain, cubic_pulse, plot
+from pyspirv.stdlib.fragment import easing        # easing.bounce_out(t)
 ```
 
 ## Shaping functions
@@ -15,10 +15,10 @@ top left: `almost_unit_identity`, `exp_impulse`, `cubic_pulse`, `gain`,
 `parabola`, `pcurve`, `double_cubic_seat`, `logistic_sigmoid` and
 `quadratic_bezier`. Their parameters move with time.
 
-```pyshader height="360"
-from pyshader import *
-from pyshader.stdlib.fragment.shaping import *
-from pyshader.stdlib.fragment.pattern import tile, tile_index
+```pyspirv height="360"
+from pyspirv import *
+from pyspirv.stdlib.fragment.shaping import *
+from pyspirv.stdlib.fragment.pattern import tile, tile_index
 
 
 def curve(i: float, x: float, k: float) -> float:
@@ -53,7 +53,7 @@ def main(uv: float2, time: float) -> float4:
     return float4(color, 1.0)
 ```
 
-```pyshader-api module="pyshader.stdlib.fragment.shaping"
+```pyspirv-api module="pyspirv.stdlib.fragment.shaping"
 ```
 
 ## Easing
@@ -63,9 +63,9 @@ bottom: `linear`, `sine_in_out`, `quad_in_out`, `cubic_in_out`,
 `expo_in_out`, `circ_in_out`, `back_in_out`, `elastic_out` and
 `bounce_out`. The faint line is where `linear` would be.
 
-```pyshader height="360"
-from pyshader import *
-import pyshader.stdlib.fragment.easing as easing
+```pyspirv height="360"
+from pyspirv import *
+import pyspirv.stdlib.fragment.easing as easing
 
 
 def ease(i: float, t: float) -> float:
@@ -102,5 +102,5 @@ def main(uv: float2, time: float, resolution: float2) -> float4:
     return float4(color, 1.0)
 ```
 
-```pyshader-api module="pyshader.stdlib.fragment.easing"
+```pyspirv-api module="pyspirv.stdlib.fragment.easing"
 ```

@@ -2,16 +2,16 @@
 
 ## Add the package
 
-PyShader is a Swift package with one library product, `PyShader`, and one
-executable, `pyshaderc`. It builds for macOS 14+ and iOS 17+.
+PySpirv is a Swift package with one library product, `PySpirv`, and one
+executable, `pyspirvc`. It builds for macOS 14+ and iOS 17+.
 
 ```swift title="Package.swift"
 dependencies: [
-    .package(url: "https://github.com/NucleantUI/PyShader.git", branch: "main"),
+    .package(url: "https://github.com/NucleantUI/PySpirv.git", branch: "main"),
 ],
 targets: [
     .target(name: "MyApp", dependencies: [
-        .product(name: "PyShader", package: "PyShader"),
+        .product(name: "PySpirv", package: "PySpirv"),
     ]),
 ]
 ```
@@ -19,15 +19,15 @@ targets: [
 ## Compile a shader
 
 ```swift
-import PyShader
+import PySpirv
 
 let source = """
     def main(uv: float2, time: float) -> float4:
         return float4(uv, 0.5 + 0.5 * sin(time), 1.0)
     """
 
-let shader = try PyShader.compile(source)                             // fragment stage, NucleantVulkan's layout
-let compute = try PyShader.compile(source, target: .nucleantUI)  // compute stage, NucleantUI's layout
+let shader = try PySpirv.compile(source)                             // fragment stage, NucleantVulkan's layout
+let compute = try PySpirv.compile(source, target: .nucleantUI)  // compute stage, NucleantUI's layout
 
 shader.spirv        // [UInt32] for vkCreateShaderModule
 shader.bytes        // the same words as Data, e.g. for a .spv file
@@ -35,23 +35,23 @@ shader.entryPoint   // "main"
 ```
 
 Source embedded in a Swift multi-line string may be indented as a block; the
-compiler strips the shared indentation. Errors are `PyShaderError` values
+compiler strips the shared indentation. Errors are `PySpirvError` values
 whose description reads `line 7: …` with the 1-based Python line.
 
 ## In NucleantUI
 
-`ShaderFunction(pyshader:)` goes wherever a `ShaderFunction` goes:
+`ShaderFunction(pyspirv:)` goes wherever a `ShaderFunction` goes:
 
 ```swift
 import NucleantUI
-import PyShader
+import PySpirv
 
-Shader(ShaderFunction(pyshader: source))                    // a full-view shader
-Text("Hello").shader(ShaderFunction(pyshader: effect))      // an effect over a view: layer(uv)
-Shader(ShaderFunction(pyshader: tinted), arguments: [       // ShaderArguments by name
+Shader(ShaderFunction(pyspirv: source))                    // a full-view shader
+Text("Hello").shader(ShaderFunction(pyspirv: effect))      // an effect over a view: layer(uv)
+Shader(ShaderFunction(pyspirv: tinted), arguments: [       // ShaderArguments by name
     .color("tint", .orange), .float("strength", 0.45),
 ])
-VertexShader(VertexShaderFunction(pyshader: glow), vertices: 6, instances: n, arguments: […])
+VertexShader(VertexShaderFunction(pyspirv: glow), vertices: 6, instances: n, arguments: […])
 ```
 
 The [Compute](targets/compute.md) and [Graphics](targets/graphics.md) target
@@ -60,9 +60,9 @@ pages describe what `main` can take in each case.
 ## The command line
 
 ```sh
-swift run pyshaderc shader.py -o shader.spv
-swift run pyshaderc effect.py --target compute --content-top-down -o effect.spv
-swift run pyshaderc glow.py --target graphics --arg touches:floatArray --arg glowSeconds:float
+swift run pyspirvc shader.py -o shader.spv
+swift run pyspirvc effect.py --target compute --content-top-down -o effect.spv
+swift run pyspirvc glow.py --target graphics --arg touches:floatArray --arg glowSeconds:float
 ```
 
 | flag | meaning |
@@ -79,13 +79,13 @@ shrunk further with `spirv-opt --target-env=vulkan1.0 -O`.
 
 ## Editor support
 
-The repository is also the `pyshader` Python package: typed stubs for every
+The repository is also the `pyspirv` Python package: typed stubs for every
 type and builtin, generated from the same table the compiler implements. With
-it installed, `from pyshader import *` gives completion and type checking in
+it installed, `from pyspirv import *` gives completion and type checking in
 any Python editor; the compiler ignores the import.
 
 ```sh
-uv pip install -e path/to/PyShader        # or: uv add --editable path/to/PyShader
+uv pip install -e path/to/PySpirv        # or: uv add --editable path/to/PySpirv
 ```
 
 ## Try it here

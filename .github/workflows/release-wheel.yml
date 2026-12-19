@@ -1,6 +1,6 @@
-# Builds the pyshader wheel, with the compiler the build backend runs
-# (pyshader_builder/pyshader.wasm), and attaches it to the release:
-# pyshader-<tag>-py3-none-any.whl. Runs when a release is published; run it
+# Builds the pyspirv wheel, with the compiler the build backend runs
+# (pyspirv_builder/pyspirv.wasm), and attaches it to the release:
+# pyspirv-<tag>-py3-none-any.whl. Runs when a release is published; run it
 # by hand with a tag to (re)attach the wheel of a release that exists.
 
 name: release wheel
@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag to build the wheel for (e.g. 0.0.8)
+        description: Release tag to build the wheel for (e.g. 0.0.1)
         required: true
 
 permissions:
@@ -76,15 +76,15 @@ jobs:
           python-version: "3.13"
 
       # A clean build of the release's sources: no build cache.
-      - name: Build pyshader.wasm
+      - name: Build pyspirv.wasm
         run: uv run --no-project scripts/build_wasm.py --only swift
 
       - name: Build the wheel
         run: |
           uv build --wheel --out-dir dist
-          wheel="dist/pyshader-$TAG-py3-none-any.whl"
-          unzip -l "$wheel" | grep -q "pyshader_builder/pyshader.wasm" \
-            || { echo "::error::$wheel has no pyshader_builder/pyshader.wasm"; exit 1; }
+          wheel="dist/pyspirv-$TAG-py3-none-any.whl"
+          unzip -l "$wheel" | grep -q "pyspirv_builder/pyspirv.wasm" \
+            || { echo "::error::$wheel has no pyspirv_builder/pyspirv.wasm"; exit 1; }
           ls -l "$wheel"
 
       # The build backend, on small projects, with the compiler just built.
@@ -94,4 +94,4 @@ jobs:
       - name: Attach the wheel to the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" "dist/pyshader-$TAG-py3-none-any.whl" --clobber
+        run: gh release upload "$TAG" "dist/pyspirv-$TAG-py3-none-any.whl" --clobber

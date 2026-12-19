@@ -100,8 +100,8 @@ Every type name (`float`, `int`, `uint`, `half`, `short`, `ushort`, `bool`,
 - List literals and `[x] * n` as fixed-size arrays: dynamic indexing, nesting
   (`g[i][j]`), and `len()` on any composite.
 - Matrices `float2x2` … `float4x4`, with Metal/GLSL product semantics.
-- `from pyshader import *` and `import pyshader` are accepted and ignored, so
-  editors can be pointed at the stub; `pyshader.sin(x)` works.
+- `from pyspirv import *` and `import pyspirv` are accepted and ignored, so
+  editors can be pointed at the stub; `pyspirv.sin(x)` works.
 - Docstrings.
 
 ### Entry point
@@ -165,6 +165,6 @@ Graphics target (`.nucleantUIGraphics`, NucleantUI's `VertexShader`):
 | `match` beyond int literals | Capture, class, sequence and mapping patterns, and guards (which PySwiftAST cannot parse yet). |
 | decorators besides `@inline` / `@noinline`, default parameter values, keyword arguments in calls | Keyword arguments work only when constructing a class. |
 | `while ... else`, `for ... else`, comprehensions, f-strings | Not shader-shaped. |
-| `Texture` in the Python stub | `src/pyshader` has `FloatArray` … but no `Texture`, so an editor flags `a: Texture`. `scripts/generate_stub.py` doesn't know it yet. |
+| `Texture` in the Python stub | `src/pyspirv` has `FloatArray` … but no `Texture`, so an editor flags `a: Texture`. `scripts/generate_stub.py` doesn't know it yet. |
 | running the output on a GPU in tests | `Examples/NucleantUIExample` does it by hand; unit tests use `spirv-val` and `spirv-opt`. |
 | constant folding beyond literals | Drivers do it; use `spirv-opt --target-env=vulkan1.0 -O` to do it offline. |

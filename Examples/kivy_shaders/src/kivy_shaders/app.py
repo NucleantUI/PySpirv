@@ -1,5 +1,5 @@
 """The gallery: a shader per tab, drawn by Kivy from the `.glsl` files the
-build backend compiled from the PyShader modules in `shaders/`.
+build backend compiled from the PySpirv modules in `shaders/`.
 
 Each shader is a `RenderContext` whose `shader.source` is one of those files.
 The app sets the uniforms the shaders take: `time`, `resolution` (the
@@ -26,7 +26,7 @@ SHADERS = files("kivy_shaders") / "shaders"
 
 
 class ShaderView(Widget):
-    """A rectangle filled by one compiled PyShader shader."""
+    """A rectangle filled by one compiled PySpirv shader."""
 
     shader = StringProperty("")
     strength = NumericProperty(0.006)
@@ -130,7 +130,7 @@ class Gallery(BoxLayout):
 
 
 class ShaderGalleryApp(App):
-    title = "PyShader on Kivy"
+    title = "PySpirv on Kivy"
 
     def build(self):
         Builder.load_string(KV)
