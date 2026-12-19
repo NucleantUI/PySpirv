@@ -17,9 +17,6 @@ requires-python = ">=3.13"
 requires = ["pyspirv"]
 build-backend = "pyspirv_builder"
 
-[tool.uv.sources]
-pyspirv = { url = "https://github.com/NucleantUI/PySpirv/releases/download/0.0.1/pyspirv-0.0.1-py3-none-any.whl" }
-
 [tool.pyspirv.glow]
 source = "src/myapp/shaders/glow.py"
 output = "src/myapp/shaders/glow"       # glow.vert and glow.frag
@@ -27,11 +24,9 @@ target = "compute"
 format = "gles2"
 ```
 
-The backend's compiler comes in the `pyspirv` wheel attached to each
-[release](https://github.com/NucleantUI/PySpirv/releases), which
-`[tool.uv.sources]` points at. A `pyspirv` installed from git has the stubs
-only, not the compiler. Without uv, name the wheel in the requirement itself:
-`requires = ["pyspirv @ https://github.com/NucleantUI/PySpirv/releases/download/0.0.1/pyspirv-0.0.1-py3-none-any.whl"]`.
+The backend's compiler comes in the `pyspirv` wheel on PyPI, published with
+each [release](https://github.com/NucleantUI/PySpirv/releases). A `pyspirv`
+installed from git has the stubs only, not the compiler.
 
 | command | what happens to the shaders |
 |---|---|
@@ -125,9 +120,6 @@ build-backend = "pyspirv_builder"
 
 [dependency-groups]
 dev = ["pyspirv", "pyspirv-stdlib"]
-
-[tool.uv.sources]
-pyspirv = { url = "https://github.com/NucleantUI/PySpirv/releases/download/0.0.1/pyspirv-0.0.1-py3-none-any.whl" }
 ```
 
 `pyspirv-stdlib` installs as `pyspirv/stdlib/`, next to the stubs, so

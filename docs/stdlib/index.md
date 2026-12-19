@@ -29,13 +29,10 @@ def main(uv: float2, time: float, resolution: float2) -> float4:
 ```toml title="pyproject.toml"
 [project]
 dependencies = ["pyspirv", "pyspirv-stdlib"]
-
-[tool.uv.sources]
-pyspirv = { git = "https://github.com/NucleantUI/PySpirv" }
 ```
 
-`uv sync` installs it from PyPI into the project's `.venv` as
-`pyspirv/stdlib/`, next to the `pyspirv` stubs, where the compiler and the
+`uv sync` installs both from PyPI into the project's `.venv`, the library as
+`pyspirv/stdlib/` next to the `pyspirv` stubs, where the compiler and the
 editor find it. Install both packages the usual way, not editable: two
 editable packages under one `pyspirv` hide each other from the editor.
 

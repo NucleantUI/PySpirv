@@ -129,9 +129,6 @@ dependencies = ["pyspirv", "pyspirv-stdlib"]
 
 [tool.uv]
 package = false
-
-[tool.uv.sources]
-pyspirv = { git = "https://github.com/NucleantUI/PySpirv" }
 ```
 
 ```sh
