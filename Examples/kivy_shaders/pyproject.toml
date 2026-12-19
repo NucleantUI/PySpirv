@@ -27,7 +27,6 @@ dev = ["pyspirv", "pyspirv-stdlib"]
 # editable: an editable `pyspirv` would hide `pyspirv/stdlib/`, which the
 # library installs next to the stubs in site-packages.
 pyspirv = { path = "../.." }
-pyspirv-stdlib = { git = "https://github.com/NucleantUI/pyspirv-stdlib" }
 
 # One table per shader. `format = "gles2"` is GLSL ES 1.00; each output sits
 # in the package, so the wheel carries it. The other keys fit the stages to

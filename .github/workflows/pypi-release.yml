@@ -1,9 +1,12 @@
 # Builds the pyspirv wheel, with the compiler the build backend runs
-# (pyspirv_builder/pyspirv.wasm), and attaches it to the release:
-# pyspirv-<tag>-py3-none-any.whl. Runs when a release is published; run it
-# by hand with a tag to (re)attach the wheel of a release that exists.
+# (pyspirv_builder/pyspirv.wasm), attaches it to the release
+# (pyspirv-<tag>-py3-none-any.whl) and publishes it to PyPI as `pyspirv`.
+# PyPI takes it by trusted publishing: it trusts this workflow file,
+# pypi-release.yml of NucleantUI/PySpirv, so no token is stored. Runs when a
+# release is published; run it by hand with a tag to (re)attach the wheel of
+# a release that exists, and upload it to PyPI if it is not there yet.
 
-name: release wheel
+name: PyPI release
 
 on:
   release:
@@ -16,9 +19,11 @@ on:
 
 permissions:
   contents: write
+  # PyPI's trusted publishing.
+  id-token: write
 
 concurrency:
-  group: release-wheel-${{ inputs.tag || github.event.release.tag_name }}
+  group: pypi-release-${{ inputs.tag || github.event.release.tag_name }}
   cancel-in-progress: true
 
 env:
@@ -95,3 +100,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$TAG" "dist/pyspirv-$TAG-py3-none-any.whl" --clobber
+
+      # A wheel PyPI already has (a run by hand for a release that was
+      # uploaded) is skipped, not an error.
+      - name: Publish the wheel to PyPI
+        run: uv publish --trusted-publishing always --check-url https://pypi.org/simple/ "dist/pyspirv-$TAG-py3-none-any.whl"
