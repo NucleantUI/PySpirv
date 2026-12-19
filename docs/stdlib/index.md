@@ -32,13 +32,12 @@ dependencies = ["pyspirv", "pyspirv-stdlib"]
 
 [tool.uv.sources]
 pyspirv = { git = "https://github.com/NucleantUI/PySpirv" }
-pyspirv-stdlib = { git = "https://github.com/NucleantUI/pyspirv-stdlib", branch = "master" }
 ```
 
-`uv sync` puts it in the project's `.venv` as `pyspirv/stdlib/`, next to the
-`pyspirv` stubs, where the compiler and the editor find it. Install both
-packages the usual way, not editable: two editable packages under one
-`pyspirv` hide each other from the editor.
+`uv sync` installs it from PyPI into the project's `.venv` as
+`pyspirv/stdlib/`, next to the `pyspirv` stubs, where the compiler and the
+editor find it. Install both packages the usual way, not editable: two
+editable packages under one `pyspirv` hide each other from the editor.
 
 ## Two levels
 

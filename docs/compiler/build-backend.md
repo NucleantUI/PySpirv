@@ -128,7 +128,6 @@ dev = ["pyspirv", "pyspirv-stdlib"]
 
 [tool.uv.sources]
 pyspirv = { url = "https://github.com/NucleantUI/PySpirv/releases/download/0.0.1/pyspirv-0.0.1-py3-none-any.whl" }
-pyspirv-stdlib = { git = "https://github.com/NucleantUI/pyspirv-stdlib" }
 ```
 
 `pyspirv-stdlib` installs as `pyspirv/stdlib/`, next to the stubs, so

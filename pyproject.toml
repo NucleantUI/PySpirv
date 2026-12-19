@@ -29,4 +29,3 @@ docs = [
 
 [tool.uv.sources]
 mkdocs-pyspirv = { path = "mkdocs-pyspirv", editable = true }
-pyspirv-stdlib = { git = "https://github.com/NucleantUI/pyspirv-stdlib", branch = "master" }

@@ -132,7 +132,6 @@ package = false
 
 [tool.uv.sources]
 pyspirv = { git = "https://github.com/NucleantUI/PySpirv" }
-pyspirv-stdlib = { git = "https://github.com/NucleantUI/pyspirv-stdlib", branch = "master" }
 ```
 
 ```sh
