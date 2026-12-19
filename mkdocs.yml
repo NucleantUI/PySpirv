@@ -1,8 +1,8 @@
-site_name: PyShader
+site_name: PySpirv
 site_description: Shaders in Python syntax, compiled straight to SPIR-V.
-site_url: https://nucleantui.github.io/PyShader/
-repo_url: https://github.com/NucleantUI/PyShader
-repo_name: NucleantUI/PyShader
+site_url: https://nucleantui.github.io/PySpirv/
+repo_url: https://github.com/NucleantUI/PySpirv
+repo_name: NucleantUI/PySpirv
 edit_uri: ""
 docs_dir: docs
 exclude_docs: |
@@ -41,7 +41,7 @@ extra_css:
 
 plugins:
   - search
-  - pyshader
+  - pyspirv
 
 markdown_extensions:
   - admonition
@@ -104,7 +104,7 @@ nav:
       - Instanced glow (graphics): examples/graphics.md
       - Builtins & forwarding: examples/fragment-only.md
   - Playground: playground.md
-  - GLSL to PyShader: convert.md
+  - GLSL to PySpirv: convert.md
   - Compiler:
       - Swift API & CLI: compiler/api.md
       - Package plugins: compiler/plugins.md

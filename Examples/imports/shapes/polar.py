@@ -1,5 +1,5 @@
 """Polar coordinates, for the package's own modules."""
-from pyshader import *
+from pyspirv import *
 
 
 def angle_of(p: float2) -> float:

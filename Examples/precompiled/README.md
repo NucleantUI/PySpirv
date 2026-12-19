@@ -1,8 +1,8 @@
 # Precompiled shaders
 
 A package whose shaders are compiled to SPIR-V before it runs, from
-[`pyshader.toml`](pyshader.toml)
-([docs](https://nucleantui.github.io/PyShader/compiler/plugins/)).
+[`pyspirv.toml`](pyspirv.toml)
+([docs](https://nucleantui.github.io/PySpirv/compiler/plugins/)).
 
 | section | source | target |
 |---|---|---|
@@ -13,7 +13,7 @@ A package whose shaders are compiled to SPIR-V before it runs, from
 ```sh
 cd Examples/precompiled
 swift run ShaderPack     # the build plugin compiles all three; the app lists them from Bundle.module
-swift package --allow-writing-to-package-directory pyshader-compile   # writes Generated/*.spv
+swift package --allow-writing-to-package-directory pyspirv-compile   # writes Generated/*.spv
 ```
 
 Edit `shapes.py` and build again: `tiles` is recompiled, the others are not.

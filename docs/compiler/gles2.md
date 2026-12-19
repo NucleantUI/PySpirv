@@ -1,6 +1,6 @@
 # OpenGL ES 2
 
-The same PyShader module that compiles to SPIR-V also compiles to OpenGL ES 2,
+The same PySpirv module that compiles to SPIR-V also compiles to OpenGL ES 2,
 in GLSL ES 1.00. It *is* the SPIR-V: the module is compiled as for Vulkan,
 with OpenGL ES 2's entry points, and [Spirv2GLSL](#spirv2glsl) writes that
 SPIR-V as GLSL ES 1.00. Everything the language has reaches OpenGL ES 2 the
@@ -9,17 +9,17 @@ at the Python line that needs it, so you find out when you build, not when
 the shader fails to compile on a phone.
 
 ```sh
-swift run pyshaderc shader.py --target compute --format gles2     # -> shader.vert, shader.frag
+swift run pyspirvc shader.py --target compute --format gles2     # -> shader.vert, shader.frag
 ```
 
 ```swift
-let shader = try PyShader.compileGLES2(contentsOf: url, target: .nucleantUI)
+let shader = try PySpirv.compileGLES2(contentsOf: url, target: .nucleantUI)
 shader.vertex       // GLSL ES 1.00
 shader.fragment
 shader.singleFile   // both in one file, after ---VERTEX SHADER--- / ---FRAGMENT SHADER--- lines
 ```
 
-In a [`pyshader.toml`](plugins.md#pyshadertoml) or a
+In a [`pyspirv.toml`](plugins.md#pyspirvtoml) or a
 [Python project](build-backend.md), a section sets `format = "gles2"`.
 
 ## What it writes
@@ -77,12 +77,12 @@ void main(void) {
 
 The names the stages declare, how the generated vertex stage places its
 quad, and how the stages are written out are options, so the stages link
-into whatever program the app has. Each is a key in a `pyshader.toml`
-section or `[tool.pyshader]`, or once for all of them in
-[`[globals]`](plugins.md#globals), a `pyshaderc` flag of the same name, and a
+into whatever program the app has. Each is a key in a `pyspirv.toml`
+section or `[tool.pyspirv]`, or once for all of them in
+[`[globals]`](plugins.md#globals), a `pyspirvc` flag of the same name, and a
 property of `GLES2Options` in Swift:
 
-| key | `pyshaderc` | default | |
+| key | `pyspirvc` | default | |
 |---|---|---|---|
 | `single-file` | `--single-file` | `false` | both stages in one file, `<output>.glsl` by default, each after a `---VERTEX SHADER---` / `---FRAGMENT SHADER---` line |
 | `uv-top-down` | `--uv-top-down` | `false` | the texture coordinates run top-down: the generated vertex stage passes on `(x, 1 - y)`, so `uv`, and `frag_coord` and `pixel` from it, run up. A graphics target's `texcoord` is the attribute as it is |
@@ -152,7 +152,7 @@ def vertex(position: float3, v_normal: float3, size: float) -> V: ...
 A Kivy `ShaderTransition` sets a `t` uniform and two textures:
 `def main(uv: float2, t: float, tex_in: Texture, tex_out: Texture)` with
 `arguments = ["t:float"]` declares them.
-[Examples/kivy_shaders](https://github.com/NucleantUI/PyShader/tree/main/Examples/kivy_shaders)
+[Examples/kivy_shaders](https://github.com/NucleantUI/PySpirv/tree/main/Examples/kivy_shaders)
 is a Kivy app built this way.
 
 ## What OpenGL ES 2 cannot express
@@ -161,7 +161,7 @@ GLSL ES 1.00, and the minimum every OpenGL ES 2 device supports
 ([Appendix A of its specification](https://registry.khronos.org/OpenGL/specs/es/2.0/GLSL_ES_Specification_1.00.pdf)),
 rules these out. Each one is an error at its line:
 
-| PyShader | in OpenGL ES 2 |
+| PySpirv | in OpenGL ES 2 |
 |---|---|
 | `while` | only `for` loops are guaranteed: write `for i in range(N):` with a `break` |
 | `range(n)` with `n` computed at run time | loop bounds must be constants (arithmetic on constants, `RADIUS + 1`, is fine); loop to a constant maximum and `break` |
@@ -204,7 +204,7 @@ glow.py:2: error: a bitwise operation has no OpenGL ES 2 form
 
 The translator is a library of its own, `Spirv2GLSL` in this package, and a
 command, `spirv2glslc`. It reads SPIR-V alone, whichever compiler wrote it
-(PyShader, glslang, a Metal or HLSL shader compiled to SPIR-V), and writes
+(PySpirv, glslang, a Metal or HLSL shader compiled to SPIR-V), and writes
 its vertex and fragment stages as GLSL ES 1.00:
 
 ```sh

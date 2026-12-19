@@ -1,12 +1,12 @@
 # Imports
 
-A shader can import other PyShader modules: helpers in a file next to it,
+A shader can import other PySpirv modules: helpers in a file next to it,
 a package of them, or a library installed with uv, such as the
 [standard library](../stdlib/index.md). What the shader uses is compiled
 into it as if it were written there, and nothing else is.
 
 This tutorial builds the shader in
-[Examples/imports](https://github.com/NucleantUI/PyShader/tree/main/Examples/imports)
+[Examples/imports](https://github.com/NucleantUI/PySpirv/tree/main/Examples/imports)
 one import at a time. Every preview on this page compiles with those files
 beside it.
 
@@ -22,8 +22,8 @@ Any `.py` file in the shader's folder is a module, imported by its file name.
 `import palette` makes the module's names reachable as `palette.<name>`,
 functions and constants alike:
 
-```pyshader modules="Examples/imports" height="220"
-from pyshader import *
+```pyspirv modules="Examples/imports" height="220"
+from pyspirv import *
 import palette
 
 
@@ -32,7 +32,7 @@ def main(uv: float2, time: float) -> float4:
     return float4(palette.ramp(t), 1.0)
 ```
 
-A module follows the same rules as a shader: `from pyshader import *` for
+A module follows the same rules as a shader: `from pyspirv import *` for
 the editor, then functions, classes and constants. It has no `main`, and
 nothing runs at its top level.
 
@@ -45,8 +45,8 @@ it gets another name. `lighting.py` has two falloffs for distance fields:
 --8<-- "Examples/imports/lighting.py"
 ```
 
-```pyshader modules="Examples/imports" height="220"
-from pyshader import *
+```pyspirv modules="Examples/imports" height="220"
+from pyspirv import *
 from lighting import glow, halo as soft
 
 
@@ -78,8 +78,8 @@ Without an `__all__`, `*` brings every name not starting with `_`:
 --8<-- "Examples/imports/shapes/__init__.py"
 ```
 
-```pyshader modules="Examples/imports" height="240"
-from pyshader import *
+```pyspirv modules="Examples/imports" height="240"
+from pyspirv import *
 from shapes import *
 
 
@@ -98,7 +98,7 @@ The same functions are reachable as `shapes.star(...)` after
 
 `orbit.py` uses all three, each imported a different way:
 
-```pyshader file="Examples/imports/orbit.py" modules="Examples/imports" height="300"
+```pyspirv file="Examples/imports/orbit.py" modules="Examples/imports" height="300"
 ```
 
 ## 5. Only what is used
@@ -125,29 +125,29 @@ compiler looks after the shader's own folder. The
 name = "my-shaders"
 version = "0.1.0"
 requires-python = ">=3.13"
-dependencies = ["pyshader", "pyshader-stdlib"]
+dependencies = ["pyspirv", "pyspirv-stdlib"]
 
 [tool.uv]
 package = false
 
 [tool.uv.sources]
-pyshader = { git = "https://github.com/NucleantUI/PyShader" }
-pyshader-stdlib = { git = "https://github.com/NucleantUI/pyshader-stdlib", branch = "master" }
+pyspirv = { git = "https://github.com/NucleantUI/PySpirv" }
+pyspirv-stdlib = { git = "https://github.com/NucleantUI/pyspirv-stdlib", branch = "master" }
 ```
 
 ```sh
 uv sync
 ```
 
-After that, `pyshader.stdlib` imports like a local module, and local modules
+After that, `pyspirv.stdlib` imports like a local module, and local modules
 and libraries mix freely:
 
-```pyshader modules="Examples/imports" height="260"
-from pyshader import *
+```pyspirv modules="Examples/imports" height="260"
+from pyspirv import *
 import palette
-from pyshader.stdlib.fragment.noise import fbm
-from pyshader.stdlib.fragment.coords import centered
-import pyshader.stdlib.fragment.sdf as sdf
+from pyspirv.stdlib.fragment.noise import fbm
+from pyspirv.stdlib.fragment.coords import centered
+import pyspirv.stdlib.fragment.sdf as sdf
 
 
 def main(uv: float2, time: float, resolution: float2) -> float4:
@@ -158,24 +158,24 @@ def main(uv: float2, time: float, resolution: float2) -> float4:
     return float4(mix(sky, palette.GOLD, 1.0 - smoothstep(0.0, 0.01, moon)), 1.0)
 ```
 
-Only packages that declare themselves PyShader modules can be imported from
+Only packages that declare themselves PySpirv modules can be imported from
 an environment. An `import numpy` reports that numpy is installed but is not
-a PyShader module.
+a PySpirv module.
 
 ## 7. Writing a library
 
 A library is a Python package with a `pyproject.toml` that declares its
-package under the `pyshader.modules` entry point. [Modules](../language/modules.md#writing-a-library)
-has the full recipe, including a library that lives under `pyshader` as the
+package under the `pyspirv.modules` entry point. [Modules](../language/modules.md#writing-a-library)
+has the full recipe, including a library that lives under `pyspirv` as the
 standard library does.
 
 ## 8. Building it
 
-- `pyshaderc orbit.py` and `PyShader.compile(contentsOf:target:)` find the
+- `pyspirvc orbit.py` and `PySpirv.compile(contentsOf:target:)` find the
   shader's own folder and the nearest `.venv` on their own. `--site-packages`
   and `modules:` name another environment.
 - A Swift package can compile its shaders at build time with the
   [package plugins](../compiler/plugins.md), which watch every module a
   shader can import.
-- `PyShader.compile(_:target:modules:)` also takes modules as sources, by
+- `PySpirv.compile(_:target:modules:)` also takes modules as sources, by
   dotted name, for a host with no files, as the previews on this page do.

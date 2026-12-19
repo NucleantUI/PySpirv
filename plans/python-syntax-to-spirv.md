@@ -1,6 +1,6 @@
 
 
-# PyShader lang 
+# PySpirv lang 
 
 
 parse python AST to generate:
@@ -15,7 +15,7 @@ and so on.
 https://github.com/NucleantUI/NucleantVulkan
 
 contains SpirV / ShaderC for the SpirV Bytecode part, i assume we just going to write directly to Spirv related code, but ShaderC is there is ever needed also...
-but PyShader is going to work with the Nucleant eco system for now, so no need for own dep handling of vulkan stuff...
+but PySpirv is going to work with the Nucleant eco system for now, so no need for own dep handling of vulkan stuff...
 
 
 vector types examples

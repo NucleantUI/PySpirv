@@ -54,7 +54,7 @@ to the loop's merge into a WGSL `break`, which only leaves the switch.
 A signed-distance sphere marched in a `for` loop with an early `break`, and
 a `while` loop that counts rings:
 
-```pyshader
+```pyspirv
 def sphere(p: float3, time: float) -> float:
     c = float3(sin(time) * 0.6, 0.0, 2.5 + cos(time * 0.7))
     return length(p - c) - 0.8

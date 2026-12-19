@@ -1,8 +1,8 @@
 //
-//  ShaderPack: lists the shaders the build compiled from pyshader.toml.
+//  ShaderPack: lists the shaders the build compiled from pyspirv.toml.
 //
 //  Nothing here compiles anything: each `.spv` was produced by the
-//  PyShaderBuildPlugin while this target was built, and is read as words —
+//  PySpirvBuildPlugin while this target was built, and is read as words —
 //  what a renderer hands to `vkCreateShaderModule`.
 //
 

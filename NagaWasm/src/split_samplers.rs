@@ -1,6 +1,6 @@
 //! naga's SPIR-V frontend reads `OpSampledImage` (an image and a sampler
 //! combined inside a function) but not a *global* of `OpTypeSampledImage`,
-//! which is what PyShader emits for `layer()`. This pass rewrites each such
+//! which is what PySpirv emits for `layer()`. This pass rewrites each such
 //! global into an image variable plus a sampler variable and turns every
 //! `OpLoad` of it into two loads and an `OpSampledImage`.
 //!

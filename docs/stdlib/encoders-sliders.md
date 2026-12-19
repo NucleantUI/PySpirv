@@ -6,8 +6,8 @@ the rings and tubes that show their values. Nothing here is a library
 function of its own; each control is a few of the library's, put together.
 
 ```py
-from pyshader.stdlib.fragment import sdf, light, material
-from pyshader.stdlib.fragment.surface import shade, shade_ambient
+from pyspirv.stdlib.fragment import sdf, light, material
+from pyspirv.stdlib.fragment.surface import shade, shade_ambient
 ```
 
 A knob turns 270°, 135° each way from the top. The examples measure its angle
@@ -35,11 +35,11 @@ balance, from the top, warm to the left and cool to the right; fifteen
 segments lit green to red; a tube whose color follows the angle, an `led`
 riding its head.
 
-```pyshader aspect="4:1"
-from pyshader import *
-from pyshader.stdlib.fragment import sdf, light
-from pyshader.stdlib.fragment.matrix import rotate2d
-from pyshader.stdlib.fragment.color import hsb_to_rgb
+```pyspirv aspect="4:1"
+from pyspirv import *
+from pyspirv.stdlib.fragment import sdf, light
+from pyspirv.stdlib.fragment.matrix import rotate2d
+from pyspirv.stdlib.fragment.color import hsb_to_rgb
 
 SWEEP = 0.75 * PI    # 270° of travel: 135° each way from the top
 RING = 0.36          # the radius the value ring runs on
@@ -111,10 +111,10 @@ swings the value, an LED where it is now; a selector of eight pieces, the
 knob snapping from one to the next as a detent does, the piece it rests on
 outlined; a range, its two ends LEDs, the tube between them.
 
-```pyshader aspect="4:1"
-from pyshader import *
-from pyshader.stdlib.fragment import sdf, light
-from pyshader.stdlib.fragment.matrix import rotate2d
+```pyspirv aspect="4:1"
+from pyspirv import *
+from pyspirv.stdlib.fragment import sdf, light
+from pyspirv.stdlib.fragment.matrix import rotate2d
 
 SWEEP = 0.75 * PI
 RING = 0.36
@@ -236,11 +236,11 @@ black rubber side; a domed gold top on twelve flutes of glossy black
 plastic; copper on walnut; polished silver on knurled aluminum, the
 pointer painted red.
 
-```pyshader aspect="4:1"
-from pyshader import *
-from pyshader.stdlib.fragment import sdf, light, material
-from pyshader.stdlib.fragment.surface import Surface, shade, shade_ambient, bump, blend, with_normal
-from pyshader.stdlib.fragment.color import linear_to_srgb
+```pyspirv aspect="4:1"
+from pyspirv import *
+from pyspirv.stdlib.fragment import sdf, light, material
+from pyspirv.stdlib.fragment.surface import Surface, shade, shade_ambient, bump, blend, with_normal
+from pyspirv.stdlib.fragment.color import linear_to_srgb
 
 VIEW = float3(0.0, 0.0, 1.0)
 SUN = float3(3.0)
@@ -366,12 +366,12 @@ neon value ring around it. A metal shows what it reflects, so the ring is
 part of what `shade_ambient` is given: the chrome's side looks out and down
 at the panel, and sees the ring lit over the angles the value covers.
 
-```pyshader aspect="4:1"
-from pyshader import *
-from pyshader.stdlib.fragment import sdf, light, material
-from pyshader.stdlib.fragment.surface import Surface, shade, shade_ambient, with_normal
-from pyshader.stdlib.fragment.matrix import rotate2d
-from pyshader.stdlib.fragment.color import linear_to_srgb, hsb_to_rgb
+```pyspirv aspect="4:1"
+from pyspirv import *
+from pyspirv.stdlib.fragment import sdf, light, material
+from pyspirv.stdlib.fragment.surface import Surface, shade, shade_ambient, with_normal
+from pyspirv.stdlib.fragment.matrix import rotate2d
+from pyspirv.stdlib.fragment.color import linear_to_srgb, hsb_to_rgb
 
 VIEW = float3(0.0, 0.0, 1.0)
 SUN = float3(2.5)
@@ -524,11 +524,11 @@ Pieces that start at the top are bipolar (the large one). The panels are
 `sd_rounded_box` outlines in `neon`, and the two toggles are lit buttons, on
 or off.
 
-```pyshader aspect="2:1"
-from pyshader import *
-from pyshader.stdlib.fragment import sdf, light
-from pyshader.stdlib.fragment.matrix import rotate2d
-from pyshader.stdlib.fragment.coords import centered
+```pyspirv aspect="2:1"
+from pyspirv import *
+from pyspirv.stdlib.fragment import sdf, light
+from pyspirv.stdlib.fragment.matrix import rotate2d
+from pyspirv.stdlib.fragment.coords import centered
 
 SWEEP = 0.75 * PI
 ORANGE = float3(1.0, 0.42, 0.06)
@@ -607,10 +607,10 @@ a dim ring, and its middle a push button that flashes the ring when pressed;
 a turn counter, the inner arc the angle within one turn and the outer LEDs
 the whole turns, one more lit each time round.
 
-```pyshader aspect="3:1"
-from pyshader import *
-from pyshader.stdlib.fragment import sdf, light
-from pyshader.stdlib.fragment.matrix import rotate2d
+```pyspirv aspect="3:1"
+from pyspirv import *
+from pyspirv.stdlib.fragment import sdf, light
+from pyspirv.stdlib.fragment.matrix import rotate2d
 
 RING = 0.38
 CYAN = float3(0.15, 0.75, 1.0)
@@ -695,11 +695,11 @@ an LED ladder showing a level, cyan to magenta, its peak held a moment and falli
 bar lit from inside, its edge at the value a neon line; and a ring for the
 thumb, a circle's edge in `neon`, the track lit up to it.
 
-```pyshader aspect="2:1"
-from pyshader import *
-from pyshader.stdlib.fragment import sdf, light
-from pyshader.stdlib.fragment.coords import centered
-from pyshader.stdlib.fragment.color import hsb_to_rgb
+```pyspirv aspect="2:1"
+from pyspirv import *
+from pyspirv.stdlib.fragment import sdf, light
+from pyspirv.stdlib.fragment.coords import centered
+from pyspirv.stdlib.fragment.color import hsb_to_rgb
 
 LEFT = -0.85
 RIGHT = 0.85
@@ -788,11 +788,11 @@ lit (`glow_inner`, `glow`) where a step is on, outlined white
 (`glow_edge`) as the playhead passes. On the right, faders in neon frames:
 a glowing thumb, and a tube of light (`segment_light`) in the slot under it.
 
-```pyshader aspect="2:1"
-from pyshader import *
-from pyshader.stdlib.fragment import sdf, light
-from pyshader.stdlib.fragment.coords import centered
-from pyshader.stdlib.fragment.random import random1
+```pyspirv aspect="2:1"
+from pyspirv import *
+from pyspirv.stdlib.fragment import sdf, light
+from pyspirv.stdlib.fragment.coords import centered
+from pyspirv.stdlib.fragment.random import random1
 
 THUMB = float3(0.5, 0.95, 1.0)
 

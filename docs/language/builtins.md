@@ -48,7 +48,7 @@ A module that binds the name itself wins, so a shader carrying its own
 
 ## In use
 
-```pyshader
+```pyspirv
 def main(uv: float2, time: float, resolution: float2, mouse: float2) -> float4:
     p = (uv - 0.5) * float2(resolution.x / resolution.y, 1.0)
     m = (mouse / resolution - 0.5) * float2(resolution.x / resolution.y, 1.0)

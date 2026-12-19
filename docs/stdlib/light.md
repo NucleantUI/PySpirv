@@ -5,8 +5,8 @@ tubes, LEDs and LED rings, shading that makes a flat shape look round, soft
 shadows, and the tone mapping that turns light added up past 1 into colors.
 
 ```py
-import pyshader.stdlib.fragment.light as light   # light.neon(d, color, width, radius)
-import pyshader.stdlib.fragment.sdf as sdf
+import pyspirv.stdlib.fragment.light as light   # light.neon(d, color, width, radius)
+import pyspirv.stdlib.fragment.sdf as sdf
 ```
 
 Most functions take a distance: from a light's center, or to a shape's edge
@@ -20,10 +20,10 @@ inside with a halo; `glow_inner`, light along the inside of the edge;
 `glow_edge`, the outline itself glowing; `neon`, a tube with a white-hot core,
 here flickering with `flicker`. Each is tone mapped with `tonemap_exposure`.
 
-```pyshader aspect="4:1"
-from pyshader import *
-import pyshader.stdlib.fragment.light as light
-import pyshader.stdlib.fragment.sdf as sdf
+```pyspirv aspect="4:1"
+from pyspirv import *
+import pyspirv.stdlib.fragment.light as light
+import pyspirv.stdlib.fragment.sdf as sdf
 
 
 def shine(i: float, p: float2, time: float) -> float3:
@@ -55,11 +55,11 @@ lights its surroundings: every point along it an inverse-square light, added
 up exactly, so a long tube throws a wide, even glow and a short one a round
 one. A sign: a neon heart outline, and tubes under it.
 
-```pyshader height="320"
-from pyshader import *
-import pyshader.stdlib.fragment.light as light
-import pyshader.stdlib.fragment.sdf as sdf
-from pyshader.stdlib.fragment.coords import centered
+```pyspirv height="320"
+from pyspirv import *
+import pyspirv.stdlib.fragment.light as light
+import pyspirv.stdlib.fragment.sdf as sdf
+from pyspirv.stdlib.fragment.coords import centered
 
 
 def main(uv: float2, time: float, resolution: float2) -> float4:
@@ -88,11 +88,11 @@ index. Right: a ring with no LEDs, a light guide. Its edge glows
 (`glow_edge`) with a comet that brightens by angle, and its inside
 `breathe`s.
 
-```pyshader aspect="2:1"
-from pyshader import *
-import pyshader.stdlib.fragment.light as light
-import pyshader.stdlib.fragment.sdf as sdf
-from pyshader.stdlib.fragment.color import hsb_to_rgb
+```pyspirv aspect="2:1"
+from pyspirv import *
+import pyspirv.stdlib.fragment.light as light
+import pyspirv.stdlib.fragment.sdf as sdf
+from pyspirv.stdlib.fragment.color import hsb_to_rgb
 
 
 def led_ring(p: float2, time: float) -> float3:
@@ -136,10 +136,10 @@ distance and the direction the distance grows in. `lambert` lights it,
 the rim, and `shine` sweeps a glint across. Left to right: a ball under a
 light going round, a beveled button, a beveled heart.
 
-```pyshader aspect="3:1"
-from pyshader import *
-import pyshader.stdlib.fragment.light as light
-import pyshader.stdlib.fragment.sdf as sdf
+```pyspirv aspect="3:1"
+from pyspirv import *
+import pyspirv.stdlib.fragment.light as light
+import pyspirv.stdlib.fragment.sdf as sdf
 
 
 def heart(p: float2) -> float:
@@ -193,10 +193,10 @@ shadow, then the shape. `circle_shadow` is how much of a round light a point
 sees past a disk: a penumbra that widens away from the disk. Left to right:
 a card lifting off the page, a star's shadow, two disks under a moving light.
 
-```pyshader aspect="3:1"
-from pyshader import *
-import pyshader.stdlib.fragment.light as light
-import pyshader.stdlib.fragment.sdf as sdf
+```pyspirv aspect="3:1"
+from pyspirv import *
+import pyspirv.stdlib.fragment.light as light
+import pyspirv.stdlib.fragment.sdf as sdf
 
 
 def main(uv: float2, time: float, resolution: float2) -> float4:
@@ -235,11 +235,11 @@ the way got, as a fraction of how far along it was. The march is yours to
 write, since the scene is yours; it is a few lines. `occlusion` darkens the
 ground near every shape, and `falloff_range` keeps each light local.
 
-```pyshader height="340"
-from pyshader import *
-import pyshader.stdlib.fragment.light as light
-import pyshader.stdlib.fragment.sdf as sdf
-from pyshader.stdlib.fragment.coords import centered
+```pyspirv height="340"
+from pyspirv import *
+import pyspirv.stdlib.fragment.light as light
+import pyspirv.stdlib.fragment.sdf as sdf
+from pyspirv.stdlib.fragment.coords import centered
 
 
 def scene(p: float2, time: float) -> float:
@@ -281,5 +281,5 @@ def main(uv: float2, time: float, resolution: float2) -> float4:
     return float4(light.tonemap_aces(c * 1.3), 1.0)
 ```
 
-```pyshader-api module="pyshader.stdlib.fragment.light"
+```pyspirv-api module="pyspirv.stdlib.fragment.light"
 ```

@@ -1,9 +1,9 @@
-# PyShader
+# PySpirv
 
 Shaders in Python syntax, compiled straight to SPIR-V. No GLSL in between.
 
-```pyshader
-from pyshader import *
+```pyspirv
+from pyspirv import *
 
 def main(uv: float2, time: float) -> float4:
     color = float4(uv, 0.5 + 0.5 * sin(time), 1.0)
@@ -13,34 +13,34 @@ def main(uv: float2, time: float) -> float4:
 
 `main` runs once per pixel and returns its colour. It takes what it needs by
 parameter name — `uv`, `frag_coord`, `time`, `resolution`, `mouse`, … — and
-the compiler wires those up. `from pyshader import *` is for the editor
+the compiler wires those up. `from pyspirv import *` is for the editor
 (completion, type errors); the compiler ignores it.
 
 Every preview on this site is the real compiler: the page's Python goes
-through PyShader (compiled to WebAssembly) to SPIR-V, then through
+through PySpirv (compiled to WebAssembly) to SPIR-V, then through
 [naga](https://github.com/gfx-rs/wgpu/tree/trunk/naga) to WGSL, and WebGPU
 draws it. Move the pointer over a preview that reads `mouse`. The
 [Playground](playground.md) lets you edit and see the result as you type.
 
 ## Where it runs
 
-PyShader is a Swift package. Its output is a SPIR-V module for one of three
+PySpirv is a Swift package. Its output is a SPIR-V module for one of three
 pipeline shapes: a **fragment** stage, a **compute** stage writing an image,
 or a **vertex + fragment** pair — the shapes NucleantVulkan and NucleantUI
 use. In NucleantUI a shader is one line:
 
 ```swift
-Shader(ShaderFunction(pyshader: source))
+Shader(ShaderFunction(pyspirv: source))
 ```
 
-See [Getting started](getting-started.md) for the Swift API, the `pyshaderc`
+See [Getting started](getting-started.md) for the Swift API, the `pyspirvc`
 command line and the editor stubs, [Targets](targets/index.md) for what each
 pipeline shape gives `main`, and the [Examples](examples/index.md) for the
 whole language in use.
 
 ## The language in one screen
 
-```pyshader
+```pyspirv
 TURN = 2.0 * PI                          # module constants are inlined; PI is a builtin
 
 def palette(t: float) -> float3:         # global defs with annotated parameters

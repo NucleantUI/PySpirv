@@ -1,15 +1,15 @@
 # ShaderToy ports
 
-[Examples/shadertoy/](https://github.com/NucleantUI/PyShader/tree/main/Examples/shadertoy)
+[Examples/shadertoy/](https://github.com/NucleantUI/PySpirv/tree/main/Examples/shadertoy)
 holds ShaderToy shaders as written in `opengl/` and the same shaders in
-PyShader in `pyshader/`, structured function for function so they can be
+PySpirv in `pyspirv/`, structured function for function so they can be
 read side by side. `App/` runs each pair next to each other in
 NucleantUI: the GLSL through `ShaderFunction(shaderToy:)`, the Python
-through `ShaderFunction(pyshader:)`. A port is right when the two halves match.
+through `ShaderFunction(pyspirv:)`. A port is right when the two halves match.
 
 ## What porting needed
 
-| GLSL | PyShader |
+| GLSL | PySpirv |
 |---|---|
 | `mat2` / `mat3`, `m * v`, `v * m`, `m * m`, `m * s` | `float2x2` … `float4x4`; `*` and `@` are matrix products, `+ - /` column-wise; `transpose`, `determinant`, `inverse`; `m[i]`, `m[i][j]` |
 | `out` parameters | tuple returns: `-> tuple[bool, float, float3]`, `return hit, t, n`, `hit, t, n = f(...)` |
@@ -31,12 +31,12 @@ convert only within one scalar kind; `for x in xs` is `for i in range(len(xs))`.
 
 [shadertoy.com/view/Wt33Wf](https://www.shadertoy.com/view/Wt33Wf) — Jan Mróz (jaszunio15), CC BY 3.0.
 
-```pyshader-preview file="Examples/shadertoy/pyshader/cyber-fuji-2020.py" height="360"
+```pyspirv-preview file="Examples/shadertoy/pyspirv/cyber-fuji-2020.py" height="360"
 ```
 
 ??? example "cyber-fuji-2020.py"
     ```py
-    --8<-- "Examples/shadertoy/pyshader/cyber-fuji-2020.py"
+    --8<-- "Examples/shadertoy/pyspirv/cyber-fuji-2020.py"
     ```
 
 ??? example "cyber-fuji-2020.glsl"
@@ -50,12 +50,12 @@ convert only within one scalar kind; `for x in xs` is `for i in range(len(xs))`.
 become module constants, `mat2` becomes `float2x2`, the float-stepped
 `for` loops become `while` loops.
 
-```pyshader-preview file="Examples/shadertoy/pyshader/star-and-galaxy.py" height="360"
+```pyspirv-preview file="Examples/shadertoy/pyspirv/star-and-galaxy.py" height="360"
 ```
 
 ??? example "star-and-galaxy.py"
     ```py
-    --8<-- "Examples/shadertoy/pyshader/star-and-galaxy.py"
+    --8<-- "Examples/shadertoy/pyspirv/star-and-galaxy.py"
     ```
 
 ??? example "star-and-galaxy.glsl"
@@ -68,12 +68,12 @@ become module constants, `mat2` becomes `float2x2`, the float-stepped
 [shadertoy.com/view/cdsXDr](https://www.shadertoy.com/view/cdsXDr) — Tom'2017.
 `mat3` becomes `float3x3`; `iTime` is passed down to the helpers that read it.
 
-```pyshader-preview file="Examples/shadertoy/pyshader/bsp-titling.py" height="360"
+```pyspirv-preview file="Examples/shadertoy/pyspirv/bsp-titling.py" height="360"
 ```
 
 ??? example "bsp-titling.py"
     ```py
-    --8<-- "Examples/shadertoy/pyshader/bsp-titling.py"
+    --8<-- "Examples/shadertoy/pyspirv/bsp-titling.py"
     ```
 
 ??? example "bsp-titling.glsl"
@@ -87,12 +87,12 @@ become module constants, `mat2` becomes `float2x2`, the float-stepped
 The largest port: `out` parameters become tuple returns, `vec4[3]` locals
 become lists, and the mouse rotates the cube.
 
-```pyshader-preview file="Examples/shadertoy/pyshader/cube-lines.py" height="360"
+```pyspirv-preview file="Examples/shadertoy/pyspirv/cube-lines.py" height="360"
 ```
 
 ??? example "cube-lines.py"
     ```py
-    --8<-- "Examples/shadertoy/pyshader/cube-lines.py"
+    --8<-- "Examples/shadertoy/pyspirv/cube-lines.py"
     ```
 
 ??? example "cube-lines.glsl"

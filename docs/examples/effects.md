@@ -6,40 +6,40 @@ card in place of the view.
 
 ## Identity
 
-```pyshader file="Examples/NucleantUIExample/Sources/PyShaderSwiftUIExample/Resources/Effects/01_identity.py"
+```pyspirv file="Examples/NucleantUIExample/Sources/PySpirvSwiftUIExample/Resources/Effects/01_identity.py"
 ```
 
 ## Wave
 
-```pyshader file="Examples/NucleantUIExample/Sources/PyShaderSwiftUIExample/Resources/Effects/02_wave.py"
+```pyspirv file="Examples/NucleantUIExample/Sources/PySpirvSwiftUIExample/Resources/Effects/02_wave.py"
 ```
 
 ## Pixelate
 
-```pyshader file="Examples/NucleantUIExample/Sources/PyShaderSwiftUIExample/Resources/Effects/03_pixelate.py"
+```pyspirv file="Examples/NucleantUIExample/Sources/PySpirvSwiftUIExample/Resources/Effects/03_pixelate.py"
 ```
 
 ## Chromatic
 
-```pyshader file="Examples/NucleantUIExample/Sources/PyShaderSwiftUIExample/Resources/Effects/04_chromatic.py"
+```pyspirv file="Examples/NucleantUIExample/Sources/PySpirvSwiftUIExample/Resources/Effects/04_chromatic.py"
 ```
 
 ## Ripple
 
-```pyshader file="Examples/NucleantUIExample/Sources/PyShaderSwiftUIExample/Resources/Effects/05_ripple.py"
+```pyspirv file="Examples/NucleantUIExample/Sources/PySpirvSwiftUIExample/Resources/Effects/05_ripple.py"
 ```
 
 ## CRT
 
-```pyshader file="Examples/NucleantUIExample/Sources/PyShaderSwiftUIExample/Resources/Effects/06_crt.py"
+```pyspirv file="Examples/NucleantUIExample/Sources/PySpirvSwiftUIExample/Resources/Effects/06_crt.py"
 ```
 
 ## Blur
 
-```pyshader file="Examples/NucleantUIExample/Sources/PyShaderSwiftUIExample/Resources/Effects/07_blur.py"
+```pyspirv file="Examples/NucleantUIExample/Sources/PySpirvSwiftUIExample/Resources/Effects/07_blur.py"
 ```
 
 ## Bloom
 
-```pyshader file="Examples/compute/effect_bloom.py"
+```pyspirv file="Examples/compute/effect_bloom.py"
 ```

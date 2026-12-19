@@ -68,12 +68,12 @@ The fragment stage has no derivatives (`dfdx`, `dfdy`, `fwidth`) and no
 
 ```swift
 let touches: [(name: String, kind: ShaderArgumentKind)] = [("touches", .floatArray), ("glowSeconds", .float)]
-let shader = try PyShader.compile(source, target: .graphics(.nucleantUI(arguments: touches)))
+let shader = try PySpirv.compile(source, target: .graphics(.nucleantUI(arguments: touches)))
 // shader.vertexEntryPoint == "vertex_main", shader.entryPoint == "fragment_main"
 ```
 
 ```swift
-VertexShader(VertexShaderFunction(pyshader: source), vertices: 6, instances: touches.count, arguments: [
+VertexShader(VertexShaderFunction(pyspirv: source), vertices: 6, instances: touches.count, arguments: [
     .floatArray("touches", values), .float("glowSeconds", 2.0),
 ])
 ```

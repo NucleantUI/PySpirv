@@ -1,13 +1,13 @@
 """One quad per touch, from a float array — NucleantUI's VertexShader.
 
-    pyshaderc instanced_glow.py --target graphics --arg touches:floatArray --arg glowSeconds:float
+    pyspirvc instanced_glow.py --target graphics --arg touches:floatArray --arg glowSeconds:float
 
 `touches` holds x, y, seed, started per glow (x, y as y-up fractions of the
 view; started in the shader's seconds). The vertex stage places a quad half
 the view's height on a side around each one; the fragment stage shades the
 Kivy Baby Lights glow inside it and fades it out over `glowSeconds`.
 """
-from pyshader import *
+from pyspirv import *
 
 QUAD = [float2(-1.0, -1.0), float2(1.0, -1.0), float2(-1.0, 1.0),
         float2(-1.0, 1.0), float2(1.0, -1.0), float2(1.0, 1.0)]

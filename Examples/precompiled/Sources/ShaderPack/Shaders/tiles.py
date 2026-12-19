@@ -1,5 +1,5 @@
 """A grid of shapes morphing between a circle and a box."""
-from pyshader import *
+from pyspirv import *
 import shapes
 
 GRID = 6.0

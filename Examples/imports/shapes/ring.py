@@ -1,5 +1,5 @@
 """A ring around the center."""
-from pyshader import *
+from pyspirv import *
 
 
 def ring(p: float2, r: float, width: float) -> float:

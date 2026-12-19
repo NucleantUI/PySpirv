@@ -1,13 +1,13 @@
 # Liquid glass
 
-`lq.glsl` as a PyShader effect, and a home screen whose app icons are made
+`lq.glsl` as a PySpirv effect, and a home screen whose app icons are made
 of it: each icon is a translucent colour slab with the glass over it, so
 the wallpaper refracts through the colour and the glyph bends at the rim.
 The toolbar is glass too.
 
 The same math as a stand-alone, mouse-driven rounded-rect pad over the
 stripes is in [`../shadertoy`](../shadertoy) (`opengl/liquid-glass.glsl`,
-`pyshader/liquid-glass.py`), where the comparison app runs it next to the
+`pyspirv/liquid-glass.py`), where the comparison app runs it next to the
 GLSL — the two halves are identical.
 
 ```sh

@@ -9,7 +9,7 @@ function of the distance to the edge alone.
 Arguments: `power` (superellipse exponent, 2 = ellipse, 4+ = squircle),
 `blur` (px) and `noise` (grain strength).
 """
-from pyshader import *
+from pyspirv import *
 
 E = 2.718281828459045
 

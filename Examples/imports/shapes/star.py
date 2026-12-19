@@ -1,5 +1,5 @@
 """A star, by its angle around the center."""
-from pyshader import *
+from pyspirv import *
 from .polar import angle_of
 
 

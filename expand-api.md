@@ -1,15 +1,15 @@
-# What PyShader can add
+# What PySpirv can add
 
 Working notes. Not a plan of record — a list to pick from.
 
 SpirvCore now generates its tables from the Khronos grammar (SpirvCore
 `81afbf9`). Every opcode, capability, builtin, decoration, execution mode,
-scope and mask PyShader could want has a Swift name there, so nothing below
-waits on SpirvCore. What each item still needs is Python surface in PyShader,
+scope and mask PySpirv could want has a Swift name there, so nothing below
+waits on SpirvCore. What each item still needs is Python surface in PySpirv,
 sometimes a target or interface change, and sometimes something from the host
 (NucleantVulkan, or Naga on the web).
 
-## Where PyShader is today
+## Where PySpirv is today
 
 - **Targets:** `.fragment`, `.computeImage` (one invocation per pixel, writing
   an `rgba8` storage image) and `.graphics` (vertex + fragment in one module,
@@ -43,7 +43,7 @@ sometimes a target or interface change, and sometimes something from the host
 ## Done: tier 1
 
 Landed with tests (`LibraryTests`, `MatchTests`, `HintTests`, `SourceLineTests`,
-plus glslang and round-trip cases in Spirv2PyShaderTests), `spirv-val`, and a
+plus glslang and round-trip cases in Spirv2PySpirvTests), `spirv-val`, and a
 pass through NagaWasm for each:
 
 - **Library:** `modf`, `frexp`, `ldexp`; the ten pack / unpack functions
@@ -51,19 +51,19 @@ pass through NagaWasm for each:
   `bitfieldReverse`, `bitfieldExtract`, `bitfieldInsert`, `findLSB`,
   `findMSB`; `floatBitsToInt` / `…Uint` / `intBitsToFloat` / `uintBitsToFloat`;
   `outerProduct`; fine and coarse derivatives (`DerivativeControl`).
-  Spirv2PyShader maps each back, and reads glslang's `ResType` structs from
+  Spirv2PySpirv maps each back, and reads glslang's `ResType` structs from
   `ModfStruct` / `FrexpStruct` as tuples.
 - **`match` → `OpSwitch`** on int / uint, with literals, `|` and `_`.
-  Spirv2PyShader writes `OpSwitch` as `match` instead of an `if` chain.
+  Spirv2PySpirv writes `OpSwitch` as `match` instead of an `if` chain.
 - **Hints:** `@inline` / `@noinline`, `unroll(range(...))` /
-  `dont_unroll(range(...))`. Spirv2PyShader drops them.
-- **Source lines:** `PyShader.compile(..., sourceFile:)` and `pyshaderc` add
+  `dont_unroll(range(...))`. Spirv2PySpirv drops them.
+- **Source lines:** `PySpirv.compile(..., sourceFile:)` and `pyspirvc` add
   `OpString` + `OpLine` per statement. Without a file name the output is
   unchanged.
 
 ### naga (30) quirks found on the way
 
-Each one is worked around in the SPIR-V PyShader emits, so both NagaWasm and
+Each one is worked around in the SPIR-V PySpirv emits, so both NagaWasm and
 NucleantVulkan's NagaWebGPU take it without a patch:
 
 - `ModfStruct` / `FrexpStruct`: the frontend maps them but never registers the
@@ -91,7 +91,7 @@ NucleantVulkan's NagaWebGPU take it without a patch:
     `OpExtension "SPV_EXT_demote_to_helper_invocation"`.
   - Host: `VK_EXT_shader_demote_to_helper_invocation` (core in Vulkan 1.3).
     NucleantVulkan doesn't enable it yet.
-  - Spirv2PyShader refuses it today ("opDemoteToHelperInvocation is not
+  - Spirv2PySpirv refuses it today ("opDemoteToHelperInvocation is not
     supported"). Add the reverse mapping in the same change.
 - **Depth output** → built-in `FragDepth` plus execution mode
   `DepthReplacing`, with `DepthGreater` / `DepthLess` as hints.
@@ -130,7 +130,7 @@ storage-buffer descriptors and `vkCmdDispatch` are in NucleantVulkan's
   `atomic_exchange`, `atomic_compare_exchange` → `OpAtomicIAdd`,
   `OpAtomicSMax` / `OpAtomicUMax`, `OpAtomicExchange`,
   `OpAtomicCompareExchange`. They need a pointer to the element, which
-  PyShader's access chains already produce.
+  PySpirv's access chains already produce.
 - **What it unlocks:** particles, histograms (an image editor's levels),
   prefix sums, separable blurs.
 
@@ -197,7 +197,7 @@ its size.
   - Why: quality settings change without recompiling.
   - Host: NucleantVulkan's Swift pipelines don't pass a
     `VkSpecializationInfo` yet. WGSL's equivalent is `override`.
-  - Spirv2PyShader already reads spec constants, as plain constants.
+  - Spirv2PySpirv already reads spec constants, as plain constants.
 - **Precision decorations.** `RelaxedPrecision` lets mobile GPUs run
   `half`-tolerant math faster. `NoContraction` marks a `precise` result. Low
   priority.
@@ -221,9 +221,9 @@ its size.
   - SpirvCore has no enum for that set yet (its API shape 7), but it is one
     instruction.
 
-## Spirv2PyShader
+## Spirv2PySpirv
 
-- Each item above wants its reverse. When PyShader gains `demote()`,
+- Each item above wants its reverse. When PySpirv gains `demote()`,
   `bitCount` or `match`, the decompiler should map glslang's output back to
   them. Today those instructions are refused with an error that names the
   opcode.

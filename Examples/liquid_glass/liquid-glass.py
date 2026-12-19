@@ -11,7 +11,7 @@ samples up to ~9 × thickness inward, so a view not much bigger than that
 wants a transparent margin — an inset — for the rim to have something to
 bend, rather than the edge texel.
 """
-from pyshader import *
+from pyspirv import *
 
 
 def sdf_rect(center: float2, size: float2, p: float2, r: float) -> float:

@@ -1,4 +1,4 @@
-# write pyshader version of lg.glgs
+# write pyspirv version of lg.glgs
 
 make sure it only does the glass part and not the covering 50%
 

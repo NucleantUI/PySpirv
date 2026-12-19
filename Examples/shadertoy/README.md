@@ -1,22 +1,22 @@
 # ShaderToy ports
 
-`opengl/` holds four ShaderToy shaders as written; `pyshader/` holds the same
-four in PyShader, structured function-for-function so they can be read side by
+`opengl/` holds four ShaderToy shaders as written; `pyspirv/` holds the same
+four in PySpirv, structured function-for-function so they can be read side by
 side. `App/` runs each pair next to each other in NucleantUI:
 
 ```sh
 cd App && swift run                                   # gallery
-PYSHADER_EXAMPLE_START=cube-lines swift run           # one comparison directly
+PYSPIRV_EXAMPLE_START=cube-lines swift run           # one comparison directly
 ```
 
 The GLSL runs through `ShaderFunction(shaderToy:)`, the Python through
-`ShaderFunction(pyshader:)`; a port is right when the two halves match.
+`ShaderFunction(pyspirv:)`; a port is right when the two halves match.
 
 ## What the ports needed from the compiler
 
 Porting these found three real gaps, all now implemented:
 
-| GLSL | PyShader | Used by |
+| GLSL | PySpirv | Used by |
 |---|---|---|
 | `mat2` / `mat3`, `m * v`, `v * m`, `m * m`, `m * s` | `float2x2` … `float4x4`; `*` and `@` are matrix products, `+ - /` column-wise; `transpose`, `determinant`, `inverse`; `m[i]`, `m[i][j]` | star-and-galaxy, bsp-titling, cube-lines |
 | `out` parameters | tuple returns: `-> tuple[bool, float, float3]`, `return hit, t, n`, `hit, t, n = f(...)`, `f(...)[1]` | cube-lines (`box`, `iBilinearPatch`, `background`, `insides`, `calcColor`) |

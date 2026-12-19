@@ -1,4 +1,4 @@
-"""Generates src/pyshader/__init__.py: the editor-facing view of the PyShader API.
+"""Generates src/pyspirv/__init__.py: the editor-facing view of the PySpirv API.
 
 Every vector type gets typed swizzle properties and operator overloads; every
 builtin gets a signature. Bodies are `...` — the module only exists so an IDE
@@ -473,14 +473,14 @@ class Float4Array:
 
 def main() -> None:
     out: list[str] = []
-    out.append('''"""PyShader — the shader API as seen from Python.
+    out.append('''"""PySpirv — the shader API as seen from Python.
 
-This module is documentation for editors: every type and builtin the PyShader
+This module is documentation for editors: every type and builtin the PySpirv
 compiler understands, with signatures and no implementations. Import it at
 the top of a shader file for completion and type checking; the compiler
 ignores the import.
 
-    from pyshader import *
+    from pyspirv import *
 
     def main(uv: float2, time: float) -> float4:
         return float4(uv, 0.5 + 0.5 * sin(time), 1.0)
@@ -556,7 +556,7 @@ AnyVector = Any
                 emit_matrix_class(out, scalar, c, r)
                 out.append("\n")
     emit_functions(out)
-    target = Path(__file__).resolve().parent.parent / "src" / "pyshader" / "__init__.py"
+    target = Path(__file__).resolve().parent.parent / "src" / "pyspirv" / "__init__.py"
     target.write_text("".join(out))
     print(f"wrote {target} ({sum(1 for _ in target.open())} lines)")
 

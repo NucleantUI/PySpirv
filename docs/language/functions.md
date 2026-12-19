@@ -121,16 +121,16 @@ constant's job.
 
 ## Imports and docstrings
 
-`from pyshader import *` and `import pyshader` are accepted and ignored so an
-editor can be pointed at the stub package; `pyshader.sin(x)` works. Docstrings
-are allowed on the module and on functions. Besides `pyshader`, a shader can
-import other PyShader modules — see [Modules](modules.md); nothing from
+`from pyspirv import *` and `import pyspirv` are accepted and ignored so an
+editor can be pointed at the stub package; `pyspirv.sin(x)` works. Docstrings
+are allowed on the module and on functions. Besides `pyspirv`, a shader can
+import other PySpirv modules — see [Modules](modules.md); nothing from
 Python's standard library or other packages.
 Classes are plain structs, defined at module level; see [Classes](classes.md).
 
 ## In use
 
-```pyshader
+```pyspirv
 PI = 3.14159265
 GOLD = float3(1.0, 0.8, 0.3)
 

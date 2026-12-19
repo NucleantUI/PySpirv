@@ -1,6 +1,6 @@
 # Decompiling SPIR-V
 
-`Spirv2PyShader` turns a SPIR-V fragment stage back into PyShader source.
+`Spirv2PySpirv` turns a SPIR-V fragment stage back into PySpirv source.
 Its main use is porting: compile a GLSL shader with `glslangValidator`
 against the same pipeline layout, decompile it, and tidy up the result
 instead of translating by hand.
@@ -11,20 +11,20 @@ swift run spirv2py shader.spv --rename iTime=time --rename iResolution=resolutio
 ```
 
 For ShaderToy code there is no need for the tools: the
-[GLSL to PyShader](../convert.md) page runs glslang and the decompiler in
+[GLSL to PySpirv](../convert.md) page runs glslang and the decompiler in
 the browser. It compiles the `mainImage` against `FragmentInterface.shaderToy`
 (`ShaderToy.wrap(glsl)` gives the same GLSL; `spirv2py --shadertoy` reads
 the result), whose names are the compute target's — `frag_coord` as a
 `float2`, `resolution`, `time`, `time_delta`, `frame`, `mouse`,
-`mouse_click` — so the PyShader runs as a NucleantUI `Shader` as it is.
+`mouse_click` — so the PySpirv runs as a NucleantUI `Shader` as it is.
 
 ```swift
-import Spirv2PyShader
+import Spirv2PySpirv
 
-let py = try Spirv2PyShader.decompile(words)                        // [UInt32]
-let py = try Spirv2PyShader.decompile(data, interface: .nucleant)   // a .spv file
-py.source      // PyShader
-py.warnings    // constructs without an exact PyShader spelling
+let py = try Spirv2PySpirv.decompile(words)                        // [UInt32]
+let py = try Spirv2PySpirv.decompile(data, interface: .nucleant)   // a .spv file
+py.source      // PySpirv
+py.warnings    // constructs without an exact PySpirv spelling
 py.entryPoint  // "main"
 ```
 
@@ -34,7 +34,7 @@ Interface variables are named through the `FragmentInterface`, the same
 table the compiler uses, so a module compiled against NucleantVulkan's
 layout reads like a shader written for it:
 
-| SPIR-V | PyShader |
+| SPIR-V | PySpirv |
 |---|---|
 | `Input` at location 0 / 1 | `uv` / `color` |
 | `BuiltIn FragCoord` / `FrontFacing` | `frag_coord` / `front_facing` |
@@ -48,7 +48,7 @@ The body is rewritten into the shape the hand ports have:
   `void trace(vec3 ro, out Hit h)` is `def trace(ro: float3, h: Hit) -> Hit`,
   and the call `trace(p, h)` is `h = trace(p, Hit(0.0, float3(0.0)))`.
 - Uniforms a helper reads are threaded in as trailing parameters
-  (`def dTile(p: float2, time: float)`), since in PyShader the interface's
+  (`def dTile(p: float2, time: float)`), since in PySpirv the interface's
   values reach only `main`, as its parameters.
 - `for (int i = 0; i < n; ++i)` is `for i in range(n)`; other loops are
   `while`, with `break` / `continue`.
@@ -56,7 +56,7 @@ The body is rewritten into the shape the hand ports have:
   `x if c else y`; `col.rgb *= s` is `col.xyz *= s`.
 - Structs become `class`es; array literals lists; matrices `floatCxR(...)`
   of column vectors.
-- GLSL.std.450 instructions get their PyShader builtin names
+- GLSL.std.450 instructions get their PySpirv builtin names
   (`InverseSqrt` -> `rsqrt`, `FClamp(x, 0, 1)` -> `saturate(x)`).
 
 The compiler's own output round-trips: `main` comes back as `main` with the
@@ -69,7 +69,7 @@ interface's parameter names, and helpers, tuple returns, lists and lambdas
 - Textures (`OpImageSample*`) are reported. The fragment target has no
   textures; [named textures](../targets/compute.md#textures) are a compute
   and graphics feature. `switch` becomes an `if`/`elif` chain.
-- An instruction with no PyShader spelling is refused with an error that names
+- An instruction with no PySpirv spelling is refused with an error that names
   it (`opDemoteToHelperInvocation is not supported`).
 - `Private` globals are module variables: `name = <initializer>` at module
   level and `global name` in every function that assigns them. glslang
@@ -78,7 +78,7 @@ interface's parameter names, and helpers, tuple returns, lists and lambdas
 - `OpSDiv` is written as `//` and `OpSRem` as `%`; they differ from Python's
   floored semantics for negative operands (glslang's `%` is `OpSMod`, which
   matches).
-- Unoptimised SPIR-V (glslang's default, and what PyShader emits) gives the
+- Unoptimised SPIR-V (glslang's default, and what PySpirv emits) gives the
   cleanest source: locals are variables with a load at every use. Optimised
   modules decompile too, with more `_tN` temporaries, except where
   `spirv-opt`'s merge-return pass makes an early `return` jump out through

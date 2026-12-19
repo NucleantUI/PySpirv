@@ -44,5 +44,5 @@ bindings, local size and argument declarations:
 
 ```swift
 let effect = ComputeImageInterface.nucleantUI(samplesContent: true, arguments: [("tint", .float4)])
-let shader = try PyShader.compile(source, target: .computeImage(effect))
+let shader = try PySpirv.compile(source, target: .computeImage(effect))
 ```

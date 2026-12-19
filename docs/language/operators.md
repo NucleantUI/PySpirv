@@ -40,7 +40,7 @@ indexed elements alike: `color.rgb *= 0.5`, `xs[i] += 1.0`.
 
 Integer hashing with `uint`, Python division and a component-wise compare:
 
-```pyshader
+```pyspirv
 def hash21(p: float2) -> float:
     q = uint2(int2(p * 1000.0))
     h = q.x * 1103515245 + q.y * 12345

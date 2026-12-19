@@ -1,7 +1,7 @@
 """Compute target: one fragment per pixel of the widget. A `for` loop over a
 constant range, as OpenGL ES 2 wants, and the pointer as a light."""
 
-from pyshader import *
+from pyspirv import *
 
 from palette import cosine
 

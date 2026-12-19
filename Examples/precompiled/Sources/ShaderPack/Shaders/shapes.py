@@ -1,5 +1,5 @@
 """Signed distances, imported by tiles.py from beside it."""
-from pyshader import *
+from pyspirv import *
 
 
 def circle(p: float2, r: float) -> float:

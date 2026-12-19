@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import PyShader
+import PySpirv
 @testable import Spirv2GLSL
 
 private let examples: URL = URL(fileURLWithPath: #filePath)
@@ -33,10 +33,10 @@ private func glslang(_ source: String, _ stage: GLSLESStage) throws -> String? {
     return p.terminationStatus == 0 ? "" : output
 }
 
-/// PyShader source compiled to SPIR-V, its fragment stage translated and checked by glslang.
+/// PySpirv source compiled to SPIR-V, its fragment stage translated and checked by glslang.
 @discardableResult
 private func fragment(_ python: String, target: ShaderTarget = .fragment(.nucleant), options: GLSLESOptions = GLSLESOptions(), sourceLocation: SourceLocation = #_sourceLocation) throws -> String {
-    let spirv = try PyShader.compile(python, target: target).spirv
+    let spirv = try PySpirv.compile(python, target: target).spirv
     let shader = try GLSLESTranslator(spirv: spirv, options: options).translate(stage: .fragment)
     if let complaints = try glslang(shader.source, .fragment) {
         #expect(complaints.isEmpty, "glslang:\n\(complaints)\n--- fragment ---\n\(shader.source)", sourceLocation: sourceLocation)
@@ -46,7 +46,7 @@ private func fragment(_ python: String, target: ShaderTarget = .fragment(.nuclea
 
 private func expectError(_ python: String, _ needle: String, line: Int, options: GLSLESOptions = GLSLESOptions(), sourceLocation: SourceLocation = #_sourceLocation) {
     do {
-        let spirv = try PyShader.compile(python, target: .fragment(.nucleant), sourceFile: "shader.py").spirv
+        let spirv = try PySpirv.compile(python, target: .fragment(.nucleant), sourceFile: "shader.py").spirv
         let shader = try GLSLESTranslator(spirv: spirv, options: options).translate(stage: .fragment)
         Issue.record("expected an error containing \"\(needle)\", got:\n\(shader.source)", sourceLocation: sourceLocation)
     } catch let error as Spirv2GLSLError {

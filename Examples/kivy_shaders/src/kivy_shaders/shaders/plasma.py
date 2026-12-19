@@ -1,6 +1,6 @@
 """Fragment target: Kivy's default vertex shader feeds `uv` and `color`."""
 
-from pyshader import *
+from pyspirv import *
 
 from palette import cosine
 

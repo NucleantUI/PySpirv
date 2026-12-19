@@ -3,7 +3,7 @@
 A local module: it sits next to the shader that imports it, which is
 always on the import path.
 """
-from pyshader import *
+from pyspirv import *
 
 
 class Palette:

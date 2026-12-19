@@ -65,7 +65,7 @@ jobs:
       # restored. A restored .build would otherwise keep the revisions it was
       # built with.
       - name: Resolve Swift packages
-        run: swift package --package-path PyShaderWasm resolve
+        run: swift package --package-path PySpirvWasm resolve
 
       # Keyed on the resolved revisions and the sources, and restored only on
       # an exact match: objects built against other dependency revisions are
@@ -74,8 +74,8 @@ jobs:
       - name: Cache the Swift wasm build
         uses: actions/cache@v6
         with:
-          path: PyShaderWasm/.build
-          key: swift-wasm-build-${{ runner.os }}-${{ env.SWIFT_VERSION }}-${{ hashFiles('PyShaderWasm/Package.resolved', 'Package.swift', 'PyShaderWasm/Package.swift', 'Sources/**', 'PyShaderWasm/Sources/**') }}
+          path: PySpirvWasm/.build
+          key: swift-wasm-build-${{ runner.os }}-${{ env.SWIFT_VERSION }}-${{ hashFiles('PySpirvWasm/Package.resolved', 'Package.swift', 'PySpirvWasm/Package.swift', 'Sources/**', 'PySpirvWasm/Sources/**') }}
 
       - name: Cache the Rust wasm build
         uses: actions/cache@v6
@@ -87,7 +87,7 @@ jobs:
           key: naga-wasm-${{ runner.os }}-${{ hashFiles('NagaWasm/Cargo.lock', 'NagaWasm/src/**') }}
           restore-keys: naga-wasm-${{ runner.os }}-
 
-      - name: Build pyshader.wasm and naga.wasm
+      - name: Build pyspirv.wasm and naga.wasm
         run: python3 scripts/build_wasm.py
 
       # setup-uv publishes immutable releases without a moving major tag.

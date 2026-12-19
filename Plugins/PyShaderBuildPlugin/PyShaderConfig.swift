@@ -1,1 +1,0 @@
-../../Sources/PyShaderConfig/PyShaderConfig.swift

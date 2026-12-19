@@ -53,7 +53,7 @@ let layout = FragmentInterface(
     ],
     output: .init(name: "fragColor", type: .float(4), location: 0)
 )
-let shader = try PyShader.compile(source, target: .fragment(layout))
+let shader = try PySpirv.compile(source, target: .fragment(layout))
 ```
 
 !!! note

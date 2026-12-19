@@ -3,8 +3,8 @@
 Color spaces, palettes, and the blend modes of image editors.
 
 ```py
-from pyshader.stdlib.fragment.color import hsb_to_rgb, palette
-from pyshader.stdlib.fragment import blend         # blend.screen(base, top)
+from pyspirv.stdlib.fragment.color import hsb_to_rgb, palette
+from pyspirv.stdlib.fragment import blend         # blend.screen(base, top)
 ```
 
 ## Color spaces
@@ -14,10 +14,10 @@ the angle is the hue, the distance from the center the saturation. Around it,
 the wheel's colors pass through `rgb_to_hsb` and back with their hue turned
 by `hue_shift`, and the outer ring goes through `desaturate`.
 
-```pyshader height="320"
-from pyshader import *
-from pyshader.stdlib.fragment.color import hsb_to_rgb, hue_shift, desaturate
-from pyshader.stdlib.fragment.coords import centered, to_polar
+```pyspirv height="320"
+from pyspirv import *
+from pyspirv.stdlib.fragment.color import hsb_to_rgb, hue_shift, desaturate
+from pyspirv.stdlib.fragment.coords import centered, to_polar
 
 
 def main(uv: float2, time: float, resolution: float2) -> float4:
@@ -40,9 +40,9 @@ Inigo Quilez's cosine palettes: `palette(t, a, b, c, d)` is
 `a + b·cos(2π(c·t + d))`, a whole gradient in four colors. Each band is one
 set of them; `rainbow(t)` is the first.
 
-```pyshader height="300"
-from pyshader import *
-from pyshader.stdlib.fragment.color import palette, rainbow
+```pyspirv height="300"
+from pyspirv import *
+from pyspirv.stdlib.fragment.color import palette, rainbow
 
 
 def band(i: float, t: float) -> float3:
@@ -64,7 +64,7 @@ def main(uv: float2, time: float) -> float4:
     return float4(color, 1.0)
 ```
 
-```pyshader-api module="pyshader.stdlib.fragment.color"
+```pyspirv-api module="pyspirv.stdlib.fragment.color"
 ```
 
 ## Blend modes
@@ -74,11 +74,11 @@ twelve blend modes. Left to right, top to bottom: `multiply`, `screen`,
 `overlay`, `darken`, `lighten`, `color_dodge`, `color_burn`, `hard_light`,
 `soft_light`, `difference`, `exclusion` and `add`.
 
-```pyshader height="300"
-from pyshader import *
-import pyshader.stdlib.fragment.blend as blend
-from pyshader.stdlib.fragment.color import rainbow
-from pyshader.stdlib.fragment.pattern import tile, tile_index
+```pyspirv height="300"
+from pyspirv import *
+import pyspirv.stdlib.fragment.blend as blend
+from pyspirv.stdlib.fragment.color import rainbow
+from pyspirv.stdlib.fragment.pattern import tile, tile_index
 
 
 def combine(i: float, base: float3, top: float3) -> float3:
@@ -120,5 +120,5 @@ def main(uv: float2, time: float) -> float4:
     return float4(color * edge, 1.0)
 ```
 
-```pyshader-api module="pyshader.stdlib.fragment.blend"
+```pyspirv-api module="pyspirv.stdlib.fragment.blend"
 ```
