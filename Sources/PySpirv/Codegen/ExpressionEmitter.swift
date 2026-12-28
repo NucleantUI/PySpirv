@@ -898,11 +898,7 @@ extension FunctionEmitter {
         // `t(p)` — sampling the texture parameter `t`, which shadows any
         // module-level name.
         if case .texture(let index)? = lookupHandle(name) {
-            guard args.count == 1 else {
-                throw PySpirvError("`\(name)` is a texture: sample it with one `float2`, got \(args.count) argument(s)", line: c.lineno)
-            }
-            let p = try coerce(args[0], to: .float(2), line: c.lineno)
-            return try compiler.sampleTexture(program.target.textures[index], at: p, from: self, line: c.lineno)
+            return try sample(program.target.textures[index], name, args, line: c.lineno)
         }
         if let type = ShaderType.named(name) {
             return try construct(type, args, line: c.lineno)
@@ -914,11 +910,7 @@ extension FunctionEmitter {
             return try compiler.callLambda(lambda, args: args, from: self, line: c.lineno)
         }
         if let texture = compiler.texture(named: name) {
-            guard args.count == 1 else {
-                throw PySpirvError("`\(name)` is a texture: sample it with one `float2`, got \(args.count) argument(s)", line: c.lineno)
-            }
-            let p = try coerce(args[0], to: .float(2), line: c.lineno)
-            return try compiler.sampleTexture(texture, at: p, from: self, line: c.lineno)
+            return try sample(texture, name, args, line: c.lineno)
         }
         if let v = try callBuiltin(name, args, line: c.lineno) {
             return v
@@ -927,6 +919,26 @@ extension FunctionEmitter {
             throw PySpirvError("`\(name)` is a \(program.globals[name] != nil ? "constant" : "variable"), not a function", line: c.lineno)
         }
         throw PySpirvError("unknown function `\(name)`", line: c.lineno)
+    }
+
+    /// `a(p)`, `a(p, lod)` or `a(p, dx, dy)` for the texture called `name` here.
+    private func sample(_ texture: ShaderTexture, _ name: String, _ args: [Value], line: Int) throws -> Value {
+        guard (1...3).contains(args.count) else {
+            throw PySpirvError("`\(name)` is a texture: sample it with one `float2`, and after it a level, `\(name)(p, lod)`, or two gradients, `\(name)(p, dx, dy)`; got \(args.count) argument(s)", line: line)
+        }
+        let p = try coerce(args[0], to: .float(2), line: line)
+        let level: TextureLevel
+        switch args.count {
+        case 1: level = .base
+        case 2: level = .lod(try coerce(args[1], to: .float, line: line))
+        default:
+            // Not widened from a number, which would be a gradient along the diagonal.
+            for d in args.dropFirst() where d.type.componentCount != 2 {
+                throw PySpirvError("`\(name)(p, dx, dy)` takes two `float2` gradients, as `dfdx(p)` and `dfdy(p)` are, got `\(d.type)`", line: line)
+            }
+            level = .gradients(try coerce(args[1], to: .float(2), line: line), try coerce(args[2], to: .float(2), line: line))
+        }
+        return try compiler.sampleTexture(texture, at: p, level: level, from: self, line: line)
     }
 
     /// `Name(a, b)` / `Name(field=a, ...)`: every field exactly once, positionally in

@@ -19,7 +19,7 @@ vectors where GLSL allows it: `min(v, 0.5)`, `clamp(v, 0.0, 1.0)`,
 | Derivatives | `dfdx` / `dFdx` `dfdy` / `dFdy` `fwidth`, and the fine and coarse ones: `dFdxFine` / `dfdx_fine` `dFdyFine` `fwidthFine` `dFdxCoarse` `dFdyCoarse` `fwidthCoarse` — the [fragment target](../targets/fragment.md) and the [graphics target](../targets/graphics.md)'s fragment stage: an error in compute as in GLSL, and in a vertex stage |
 | Fragment control | `discard()` — where the derivatives are |
 | Host resources | `layer(p: float2) -> float4` — the view under a `.shader(_:)` effect ([compute](../targets/compute.md) and [graphics](../targets/graphics.md) targets); `len(a)` on an array argument (`FloatArray` … `Float4Array`), a list, a tuple or a vector |
-| Textures | `a(p: float2) -> float4` and `a_size` (`int2`) for a `Texture` parameter `a` — compute and graphics targets, see [Textures](../targets/compute.md#textures) |
+| Textures | `a(p: float2) -> float4`, `a(p, lod)` and `a(p, dx, dy)` for its [mipmaps](../targets/compute.md#mipmaps), and `a_size` (`int2`), for a `Texture` parameter `a` — compute and graphics targets, see [Textures](../targets/compute.md#textures) |
 
 All map to `GLSL.std.450` or core SPIR-V ops.
 
@@ -43,7 +43,7 @@ A module that binds the name itself wins, so a shader carrying its own
 
 | Feature | Notes |
 |---|---|
-| texture reads beyond `a(uv)` | implicit LOD, an explicit `lod` / `grad`, `fetch`, `gather`; cube, 3D and array images |
+| other texture reads | `fetch`, `gather`, the number of levels; cube, 3D and array images |
 | `select(a, b, c)` | use `b if c else a` |
 | `roundEven` vs `round` | `round()` maps to `RoundEven` (deterministic); GLSL's `round` is implementation-defined at .5 |
 

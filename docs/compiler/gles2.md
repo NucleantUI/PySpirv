@@ -176,6 +176,7 @@ rules these out. Each one is an error at its line:
 | `isnan`, `isinf`, `modf`, `frexp`, `ldexp`, packing, bit functions | not in GLSL ES 1.00 |
 | fine and coarse derivatives | only `dFdx`, `dFdy`, `fwidth` |
 | array arguments (`FloatArray`), class and list inputs | uniforms have a fixed size, and there are no storage buffers |
+| a texture's level or gradients, `a(p, lod)`, `a(p, dx, dy)` | the GPU picks the level itself, so `a(p)` reads the mipmaps there |
 | `int` and `uint` vertex attributes | attributes are floats |
 | `vertex_index`, `instance_index` | no `gl_VertexID`, no instancing: take the vertex attributes, `position`, `texcoord`, `color` |
 | integer or bool varyings | only floats are interpolated |
