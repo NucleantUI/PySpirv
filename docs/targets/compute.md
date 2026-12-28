@@ -193,9 +193,44 @@ def main(uv: float2, blend: float, a: Texture, b: Texture) -> float4:
     return mix(a(uv), b(uv + float2(1.0 / s.x, 0.0)), blend)
 ```
 
-`a(p)` samples at `p` in `uv` space with explicit LOD 0, as `layer(p)` does:
-a compute stage has no derivatives to choose a level from. `a_size` is the
-image's size in pixels.
+`a(p)` samples at `p` in `uv` space, at the full-size image, as `layer(p)`
+does. `a_size` is that image's size in pixels.
+
+### Mipmaps
+
+Two more forms read an image's smaller levels:
+
+| call | reads |
+|---|---|
+| `a(p)` | level 0, the full-size image |
+| `a(p, lod)` | the level `lod`, a `float`: 0 the full size, 1 half of it, 2.5 between two levels if the sampler blends them |
+| `a(p, dx, dy)` | the level that fits how fast `p` changes from one pixel to the next: `dx` along x and `dy` along y, both `float2` |
+
+The last one is what a textured surface wants, and in a fragment stage the
+derivatives are the two gradients:
+
+```py
+class Seen:
+    position: float4
+    uv: float2
+
+def vertex(position: float3, texcoord: float2) -> Seen:
+    return Seen(float4(position, 1.0), uv=texcoord)
+
+def fragment(uv: float2, albedo: Texture) -> float4:
+    return albedo(uv, dfdx(uv), dfdy(uv))
+```
+
+The GPU then picks the level, and filters along a slanted surface where the
+sampler is anisotropic, as it does for `texture(albedo, uv)` in GLSL. Take the
+derivatives outside any `if`: the sampling itself can stand inside one.
+
+A compute stage has no derivatives, so it works out the gradients or the level
+itself. A vertex stage does too.
+
+The levels are the host's to provide. In Vulkan the image and its view hold
+them, and the sampler's `maxLod` lets them be read: at 0 every form reads
+level 0.
 
 A texture is passed to other functions like any other parameter: a `def` or
 lambda taking a `Texture` samples and measures whichever texture it is handed,

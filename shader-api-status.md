@@ -70,6 +70,8 @@ target, as in GLSL compute, and wherever a graphics target's `vertex` reaches.
 A `main` parameter typed `Texture`, which the target declares as a
 `ShaderTexture` (binding 4 and up in NucleantUI's layout).
 - `a(p)` samples it at explicit LOD 0, flipped for a top-down image.
+- `a(p, lod)` samples a level, and `a(p, dx, dy)` the level two gradients pick,
+  e.g. `a(p, dfdx(p), dfdy(p))`.
 - `a_size` is its size in pixels (`int2`).
 
 ### Conversions / constructors
@@ -152,7 +154,7 @@ Graphics target (`.nucleantUIGraphics`, NucleantUI's `VertexShader`):
 
 | Feature | Notes |
 |---------|-------|
-| texture reads beyond `a(uv)` | Implicit LOD in a fragment stage, an explicit `lod` / `grad`, `fetch`, `gather`, `a_levels`, and cube, 3D and array images. See expand-api.md. |
+| other texture reads | `fetch`, `gather`, `a_levels`, and cube, 3D and array images. See expand-api.md. |
 | textures in the fragment target | Only the compute and graphics targets declare them. |
 | list parameters, `for x in xs` | A list's length is only known from its value. A `list[...]` parameter currently crashes the compiler instead of reporting an error. Loop over `range(len(xs))` instead. |
 | matrix kind conversion (`half3x3(float3x3)`) | Column-wise `OpFConvert`. |

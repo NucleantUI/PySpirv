@@ -64,8 +64,8 @@ vertex stage's first. The first class input is at binding 3, the others
 
 `discard()` and the derivatives (`dfdx`, `dfdy`, `fwidth`) work in
 `fragment` and in any function it calls. Where `vertex` reaches one, it is an
-error at that line. A texture is still sampled at LOD 0 in both stages, so its
-mipmaps are not read.
+error at that line. `a(uv)` samples a texture at its full size in both stages;
+`a(uv, dfdx(uv), dfdy(uv))` reads its [mipmaps](compute.md#mipmaps).
 
 ## Vertex attributes
 
@@ -91,7 +91,7 @@ def vertex(position: float3, normal: float3, texcoord: float2, scene: Scene) -> 
 
 
 def fragment(uv: float2, normal: float3, albedo: Texture) -> float4:
-    color = albedo(uv)
+    color = albedo(uv, dfdx(uv), dfdy(uv))
     if color.a < 0.5:
         discard()
     return float4(color.rgb * max(normalize(normal).z, 0.0), color.a)

@@ -730,15 +730,22 @@ final class ShaderCompiler {
         program.target.textures.first { $0.name == name }
     }
 
-    /// `a(p)`: one named texture, sampled with an explicit LOD like
-    /// `layer(p)` — compute has no derivatives, and a vertex stage has none
-    /// either.
+    /// `a(p)`: one named texture, at an explicit level like `layer(p)` —
+    /// compute has no derivatives, and a vertex stage has none either. Which
+    /// level is the shader's to say: the image itself, `a(p, lod)`, or the one
+    /// the gradients `a(p, dx, dy)` pick, as an implicit one is picked from
+    /// the derivatives of `p`. Said, it means the same in every stage and
+    /// inside an `if`, where an implicit one is undefined.
     func sampleTexture(
         _ texture: ShaderTexture,
         at coordinate: Value,
+        level: TextureLevel,
         from e: FunctionEmitter,
         line: Int
     ) throws -> Value {
+        if gles2 != nil, !level.isBase {
+            throw PySpirvError("`\(texture.name)` is sampled at a level of its own, which OpenGL ES 2 cannot do in a fragment stage: it picks the level itself, so `\(texture.name)(p)` reads the mipmaps there", line: line)
+        }
         let image = textureGlobal(texture)
         var coordinate = coordinate
         if texture.isTopDown {
@@ -746,12 +753,23 @@ final class ShaderCompiler {
             let fy = e.emit(.opFSub, type: .float, [e.builder.constant(float: 1), py.id])
             coordinate = e.emit(.opCompositeConstruct, type: .float(2), [px.id, fy.id])
         }
+        let operands: [UInt32]
+        switch level {
+        case .base:
+            operands = [SpirvImageOperands.lod.rawValue, e.builder.constant(float: 0)]
+        case .lod(let lod):
+            operands = [SpirvImageOperands.lod.rawValue, lod.id]
+        case .gradients(let dx, let dy):
+            // Of the coordinate sampled: a flipped one's run the other way in y.
+            let gradients = [dx, dy].map { d -> SpirvId in
+                guard texture.isTopDown else { return d.id }
+                let y = e.emit(.opFNegate, type: .float, [e.swizzle(d, [1]).id])
+                return e.emit(.opCompositeConstruct, type: .float(2), [e.swizzle(d, [0]).id, y.id]).id
+            }
+            operands = [SpirvImageOperands.grad.rawValue] + gradients
+        }
         let sampled = e.load(image, type: .sampledImage(.sampled2D))
-        let lod = e.builder.constant(float: 0)
-        return e.emit(
-            .opImageSampleExplicitLod, type: .float(4),
-            [sampled.id, coordinate.id, SpirvImageOperands.lod.rawValue, lod]
-        )
+        return e.emit(.opImageSampleExplicitLod, type: .float(4), [sampled.id, coordinate.id] + operands)
     }
 
     /// `a_size`: the texture's pixel size as an `int2`. A sampled image has
@@ -920,5 +938,21 @@ final class ShaderCompiler {
             done.insert(n)
         }
         for n in program.functionOrder { try visit(n, path: []) }
+    }
+}
+
+/// Which of a texture's mipmaps a sample reads.
+enum TextureLevel {
+    /// The image itself, level 0.
+    case base
+    /// A level, 0 the image itself; between two, the sampler blends them if
+    /// the host made it to.
+    case lod(Value)
+    /// The level fitting how far the coordinate moves per pixel in x and y.
+    case gradients(Value, Value)
+
+    var isBase: Bool {
+        if case .base = self { return true }
+        return false
     }
 }

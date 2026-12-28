@@ -149,21 +149,6 @@ struct TextureTests {
         }
     }
 
-    @Test("sampling takes exactly one coordinate")
-    func arity() {
-        do {
-            _ = try PySpirv.compile("""
-            def main(uv: float2, a: Texture) -> float4:
-                return a(uv, 1.0)
-            """, target: Self.interface(textures: [ShaderTexture(name: "a", binding: 4)]))
-            Issue.record("expected an error")
-        } catch let error as PySpirvError {
-            #expect(error.message.contains("sample it with one `float2`"), "got: \(error)")
-        } catch {
-            Issue.record("unexpected error type: \(error)")
-        }
-    }
-
     @Test("a texture cannot take an argument's or an input's name")
     func clashes() {
         for name in ["blend", "time"] {
@@ -428,5 +413,98 @@ struct TextureTests {
             return settings.tint
         """, target: Self.interface(textures: []))
         #expect(!words.has(.opTypeSampledImage))
+    }
+
+    // MARK: Mipmaps
+
+    /// The operands after the coordinate of every sample: the image operands'
+    /// mask, then their ids.
+    private func levels(_ words: SpirvWords) -> [[UInt32]] {
+        words.instructions
+            .filter { $0.opcode == SpirvOp.opImageSampleExplicitLod.rawValue }
+            .map { Array($0.operands.dropFirst(4)) }
+    }
+
+    static let mipmapped = """
+    class V:
+        position: float4
+        uv: float2
+
+    def vertex(position: float3, uv: float2, height: Texture) -> V:
+        return V(float4(position + float3(0.0, 0.0, height(uv, 2).x), 1.0), uv)
+
+    def detail(t: Texture, p: float2, dx: float2, dy: float2) -> float4:
+        return t(p, dx, dy)
+
+    def fragment(uv: float2, albedo: Texture) -> float4:
+        dx = dfdx(uv)
+        dy = dfdy(uv)
+        c = albedo(uv)
+        if uv.x > 0.5:
+            c += albedo(uv, 1.5) + detail(albedo, uv, dx, dy)
+        return c
+    """
+
+    @Test("a(p) reads level 0, a(p, lod) a level, a(p, dx, dy) the one its gradients pick")
+    func mipmaps() throws {
+        let words = try compileValid(Self.mipmapped, target: .nucleantUIGraphics)
+        let lod = SpirvImageOperands.lod.rawValue, grad = SpirvImageOperands.grad.rawValue
+        #expect(levels(words).map { $0[0] }.sorted() == [lod, lod, lod, grad])
+        #expect(levels(words).allSatisfy { $0.count == ($0[0] == grad ? 3 : 2) })
+        #expect(words.count(.opImageSampleImplicitLod) == 0)
+        // 0, 1.5, and the vertex stage's int level as a float.
+        let constants = Set(words.scalarConstants)
+        for value: Float in [0, 1.5, 2] { #expect(constants.contains(value.bitPattern), "\(value)") }
+    }
+
+    @Test("a level is a compute shader's to give too")
+    func mipmapsInCompute() throws {
+        let words = try compileValid("""
+        def main(uv: float2, resolution: float2, a: Texture) -> float4:
+            return a(uv, 3.0) + a(uv, float2(1.0 / resolution.x, 0.0), float2(0.0, 1.0 / resolution.y))
+        """, target: .nucleantUI)
+        #expect(levels(words).count == 2)
+    }
+
+    @Test("a top-down image's gradients are flipped with its coordinate")
+    func topDownGradients() throws {
+        func negations(_ isTopDown: Bool) throws -> Int {
+            try compileValid("""
+            def main(uv: float2, a: Texture) -> float4:
+                return a(uv, float2(0.1, 0.2), float2(0.3, 0.4))
+            """, target: Self.interface(textures: [ShaderTexture(name: "a", binding: 4, isTopDown: isTopDown)])).count(.opFNegate)
+        }
+        #expect(try negations(true) == negations(false) + 2)
+    }
+
+    @Test("what a sample takes after its coordinate")
+    func levelMistakes() {
+        func refuses(_ call: String, _ needle: String, sourceLocation: SourceLocation = #_sourceLocation) {
+            do {
+                _ = try PySpirv.compile("def main(uv: float2, a: Texture) -> float4:\n    return \(call)\n", target: .nucleantUI)
+                Issue.record("expected an error for \(call)", sourceLocation: sourceLocation)
+            } catch let error as PySpirvError {
+                #expect(error.message.contains(needle), "got: \(error)", sourceLocation: sourceLocation)
+                #expect(error.line == 2, sourceLocation: sourceLocation)
+            } catch {
+                Issue.record("unexpected \(error)", sourceLocation: sourceLocation)
+            }
+        }
+        refuses("a()", "`a(p, lod)`, or two gradients, `a(p, dx, dy)`; got 0")
+        refuses("a(uv, uv, uv, uv)", "got 4 argument(s)")
+        refuses("a(uv, uv)", "float")
+        refuses("a(uv, uv.x, uv.y)", "takes two `float2` gradients, as `dfdx(p)` and `dfdy(p)` are, got `float`")
+    }
+
+    @Test("OpenGL ES 2 picks the level itself: one of the shader's own is an error, not ignored")
+    func gles2Levels() throws {
+        for level in ["2.0", "float2(0.1, 0.0), float2(0.0, 0.1)"] {
+            do {
+                _ = try PySpirv.compileGLES2("def main(uv: float2, a: Texture) -> float4:\n    return a(uv, \(level))\n", target: .nucleantUI)
+                Issue.record("expected an error for \(level)")
+            } catch let error as PySpirvError {
+                #expect(error.message.contains("OpenGL ES 2 cannot do") && error.line == 2, "got: \(error)")
+            }
+        }
     }
 }

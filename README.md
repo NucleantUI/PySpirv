@@ -203,11 +203,12 @@ def main(uv: float2, blend: float, a: Texture, b: Texture) -> float4:
     return mix(a(uv), b(uv + float2(1.0 / s.x, 0.0)), blend)
 ```
 
-`a(p)` samples at `p` in `uv` space with explicit LOD 0, like `layer(p)`, and
-`a_size` is the image's size in pixels. Each `Texture` parameter is bound
-from 4, in the order `main` declares them, and read y-up unless
-`texturesAreTopDown` (`--textures-top-down`, `textures-top-down = true`) says
-the images are stored top-down. In NucleantUI,
+`a(p)` samples at `p` in `uv` space, at the full-size image like `layer(p)`,
+and `a_size` is that size in pixels. `a(p, lod)` reads a mipmap level, and
+`a(p, dfdx(p), dfdy(p))` the level the GPU picks for the surface. Each
+`Texture` parameter is bound from 4, in the order `main` declares them, and
+read y-up unless `texturesAreTopDown` (`--textures-top-down`,
+`textures-top-down = true`) says the images are stored top-down. In NucleantUI,
 `Shader(fn, textures: [.init("a", renderTexture)])` and `.shader(fn, textures: …)`
 bind them in that order. The fragment target has no textures.
 

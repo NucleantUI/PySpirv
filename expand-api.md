@@ -25,8 +25,9 @@ sometimes a target or interface change, and sometimes something from the host
     `NonWritable` on block members.
   - Built-ins: `FragCoord`, `FrontFacing`, `PointCoord`, `Position`,
     `VertexIndex`, `InstanceIndex`, `GlobalInvocationId`.
-- **Images:** 2D sampled images read at explicit LOD 0 (`layer(p)`, `a(uv)`,
-  `a_size`), and the `rgba8` output.
+- **Images:** 2D sampled images read at explicit LOD 0 (`layer(p)`, `a(uv)`),
+  at a level (`a(uv, lod)`) or by gradients (`a(uv, dx, dy)`), their size
+  (`a_size`), and the `rgba8` output.
 - **Library:** 67 of GLSL.std.450's 81 instructions are reachable from Python
   (`modf` / `frexp` are built from core ops, see Done below).
 
@@ -163,16 +164,14 @@ Inside `.computeImage` itself:
 
 ## Textures
 
-Today: `a(uv)` reads a 2D sampled image at explicit LOD 0, and `a_size` gives
+Today: `a(uv)` reads a 2D sampled image at explicit LOD 0, `a(uv, lod)` at a
+level and `a(uv, dx, dy)` at the level its gradients pick, and `a_size` gives
 its size.
 
-- **Implicit-LOD sampling in the fragment stage** → `OpImageSampleImplicitLod`,
-  so mipmaps work. Compute has no implicit LOD, so this stays fragment-only.
-- **`sample_lod(a, uv, lod)`, `sample_grad(a, uv, dx, dy)`** →
-  `SpirvImageOperands` `.lod` / `.grad`.
-  - The extra operands after the mask word come in increasing bit order.
-  - SpirvCore's `OptionSet`s don't encode that rule yet (its `expand-api.md`,
-    API shape 1), so the builder has to order them.
+- **No implicit LOD.** `OpImageSampleImplicitLod` takes its derivatives where
+  it stands, so inside an `if` its level is undefined, and WGSL refuses it
+  there. `a(uv, dfdx(uv), dfdy(uv))` reads the same level, with the
+  derivatives taken where the shader says.
 - **`fetch(a, pixel)`** → `OpImageFetch`: exact texels with no filtering,
   for data textures.
 - **`gather(a, uv, component)`** → `OpImageGather`.
@@ -266,8 +265,8 @@ These are not SPIR-V additions, just things the docs now record as missing:
 
 1. ~~The library functions and source lines. Small, with no host change and no
    version bump.~~ Done.
-2. Texture variants: `fetch`, `sample_lod`, `a_levels`, and implicit LOD in
-   the fragment stage.
+2. Texture variants: `fetch`, `a_levels`. (`a(uv, lod)` and
+   `a(uv, dx, dy)` are done.)
 3. ~~`match` → `OpSwitch`, and the control hints.~~ Done.
 4. The general compute target: buffers, shared memory, barriers, atomics. The
    biggest item, but the host parts exist.
