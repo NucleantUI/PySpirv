@@ -45,10 +45,11 @@ def fragment(local: float2, seed: float, time: float) -> float4:
 ## As the shader's input
 
 On the compute and graphics targets, an entry point parameter typed as a
-class is the shader's [class input](../targets/compute.md#a-class-as-input),
-which the host writes into a buffer; typed `list[Step]`, it is the
+class is a [class input](../targets/compute.md#a-class-as-input),
+which the host writes into a buffer; typed `list[Step]`, it is a
 [list input](../targets/compute.md#a-list-of-a-class-as-input), one `Step`
-per element.
+per element. Each class a shader takes is
+[a buffer of its own](../targets/compute.md#several-class-inputs).
 
 ## In use
 

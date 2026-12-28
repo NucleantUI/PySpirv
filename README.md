@@ -188,8 +188,8 @@ Types, promotion and operator rules in detail: [vector-types.md](vector-types.md
 | `color` | `float4` | vertex colour, forwarded by a bare `return` | — |
 | *ShaderArgument name* | `float`…`float4`, `FloatArray`, `Float2Array`…`Float4Array` | — | argument buffer |
 | *texture name* | `Texture` | — | a sampled image at its own binding |
-| *any name* | a module class | — | the class input: one std430 buffer at `inputBinding` (3), read whole |
-| *any name* | `list[` a module class `]` | — | the list input: the same buffer as the class's elements, `a[i]` and `len(a)` |
+| *any name* | a module class | — | a class input: a std430 buffer, read whole, the first at `inputBinding` (3) and each other one after the textures |
+| *any name* | `list[` a module class `]` | — | a list input: such a buffer holding the class's elements, `a[i]` and `len(a)` |
 
 ### Textures
 

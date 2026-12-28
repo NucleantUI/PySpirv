@@ -69,8 +69,8 @@ public enum ShaderTarget: Sendable {
         }
     }
 
-    /// Where a `class` input is read from, when the target has a buffer for
-    /// one — see `ComputeImageInterface.inputBinding`.
+    /// Where the first `class` input is read from, when the target has buffers
+    /// for them — see `ComputeImageInterface.inputBinding`.
     var inputBinding: (set: Int, binding: Int)? {
         switch self {
         case .fragment: return nil
@@ -213,8 +213,9 @@ public struct ComputeImageInterface: Sendable {
     public var arguments: [(name: String, kind: ShaderArgumentKind)]
     /// `readonly buffer { <class> value; }`, std430: where an entry point's
     /// parameter typed as one of the module's classes is read from, whole —
-    /// the host writes the class's fields at their std430 offsets. One class
-    /// per shader; it shares no binding with `arguments`.
+    /// the host writes the class's fields at their std430 offsets. It shares
+    /// no binding with `arguments`. This is the first class's binding; see
+    /// `ShaderClassInput.binding` for the others'.
     public var inputBinding: Int
     /// `sampler2D` per named texture, at its own binding — `a(uv)` and
     /// `a_size` in the body. Names that are also arguments or inputs are an

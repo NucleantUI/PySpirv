@@ -60,7 +60,7 @@ Immediately-invoked lambdas (`(lambda x: x + 1.0)(t)`) work too.
 ## Parameters the entry point takes
 
 Every type an entry point can take, any function takes too: a `Texture`, an
-array argument (`FloatArray`, `Float2Array`…), the class input and the list
+array argument (`FloatArray`, `Float2Array`…), a class input and a list
 input (`list[Step]`), in `def`s and lambdas alike. A function is compiled once
 per texture or array it is handed, so `blur(a, uv)` and `blur(b, uv)` each
 read their own image:

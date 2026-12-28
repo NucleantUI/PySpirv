@@ -50,7 +50,7 @@ a quad's own coordinate is common), but not an argument.
 | `time` `time_delta` `frame` `resolution` `mouse` `mouse_click` | ✓ | ✓ |
 | *arguments* | ✓ | ✓ |
 | *textures* (`Texture`) | ✓ | ✓ |
-| the [class input](compute.md#a-class-as-input), or the [list input](compute.md#a-list-of-a-class-as-input) | ✓ | ✓ |
+| [class inputs](compute.md#a-class-as-input) and [list inputs](compute.md#a-list-of-a-class-as-input), [one or several](compute.md#several-class-inputs) | ✓ | ✓ |
 | `uv` `frag_coord` `pixel` `front_facing` | | ✓ |
 | varyings, by name — or the vertex stage's class, whole | | ✓ |
 
@@ -59,7 +59,8 @@ content image at binding 2 with `samplesContent`, the argument buffer at
 binding 3, and named [textures](compute.md#textures) at 4 and up. A texture
 is one uniform that either stage may declare: the `Texture` parameters of
 both stages are one set, bound in the order their names first appear, the
-vertex stage's first.
+vertex stage's first. The first class input is at binding 3, the others
+[after the textures](compute.md#several-class-inputs).
 
 `discard()` and the derivatives (`dfdx`, `dfdy`, `fwidth`) work in
 `fragment` and in any function it calls. Where `vertex` reaches one, it is an

@@ -30,8 +30,9 @@ Descriptor set 0, local size 8 × 8:
 | 0 | `writeonly image2D` rgba8, the output |
 | 1 | `Uniforms { vec4 timeInfo; vec4 res; vec4 mouseInfo; }`, std140 |
 | 2 | `sampler2D` of the view under the effect — only with `samplesContent: true`; enables `layer()` |
-| 3 | `readonly buffer { float data[]; }` — only with arguments; or the [class input](#a-class-as-input) or [list input](#a-list-of-a-class-as-input), at `inputBinding` |
+| 3 | `readonly buffer { float data[]; }` — only with arguments; or the first [class input](#a-class-as-input) or [list input](#a-list-of-a-class-as-input), at `inputBinding` |
 | 4 and up | `sampler2D` per `Texture` parameter, in the order `main` declares them (or at the binding a listed `ShaderTexture` gives) |
+| after those | each [further class or list input](#several-class-inputs) |
 
 The argument buffer starts with an `(offset, count)` float pair per argument,
 then the values, an array's elements packed one after another; `a[i]` on an
@@ -68,8 +69,9 @@ An argument name that is also a built-in input is an error.
 
 ## A class as input
 
-A `main` parameter typed as one of the module's classes is the shader's
-input, read whole from one storage buffer at `inputBinding` (3 by default):
+A `main` parameter typed as one of the module's classes is an input the
+host writes, read whole from a storage buffer at `inputBinding` (3 by
+default):
 
 ```py
 class Look:
@@ -89,16 +91,62 @@ alignment, a matrix is a list of its columns. `Look` above is `color_a` at
 0, `color_b` at 16, `intensity` at 32. A `bool` or 16-bit field cannot be
 read from a buffer and is refused.
 
-A shader takes one input: a class, or a [list of one](#a-list-of-a-class-as-input).
 It may sit beside arguments only at another binding — set `inputBinding` —
 since both default to 3. In NucleantUI it is what a `ShaderInput` packs:
 each value's `pack(into:)` puts itself at its std430 offset, so a model
 packing the same fields in the same order matches.
 
+## Several class inputs
+
+A shader can take several, each its own buffer, so what the host writes at
+different times does not have to share one. In a
+[graphics](graphics.md) pair the scene's matrices can change with every draw
+while the material's values stay:
+
+```py
+class Placement:
+    view_projection: float4x4
+    model: float4x4
+
+class Look:
+    tint: float4
+    cutoff: float
+
+class Seen:
+    position: float4
+    uv: float2
+
+def vertex(position: float3, texcoord: float2, placement: Placement) -> Seen:
+    return Seen(placement.view_projection * placement.model * float4(position, 1.0), texcoord)
+
+def fragment(s: Seen, look: Look, albedo: Texture) -> float4:
+    color = albedo(s.uv) * look.tint
+    if color.a < look.cutoff:
+        discard()
+    return color
+```
+
+**Bindings.** The first class is at `inputBinding`, 3 by default. Each further
+one takes the next binding above everything else the shader binds, its textures
+included. They count in the order they are declared, the vertex stage's first:
+above, `Placement` is at 3, `albedo` at 4 and `Look` at 5. A second texture
+would move `Look` to 6, so read the binding from what the compiler reports
+rather than writing it down. `pyspirvc` prints it, `CompiledShader.classInputs`
+has it in Swift, and in the module the struct in each buffer has its class's
+name:
+
+```text
+  class input at binding 3: Placement
+  class input at binding 5: Look
+```
+
+**One class is one buffer.** Parameters of the same class, in either stage and
+under any name, read the same one. A `Light` and a `list[Light]` are two.
+
 ## A list of a class as input
 
-A `main` parameter typed as a list of one of the module's classes is the
-input too: the class's elements one after another in that same buffer,
+A `main` parameter typed as a list of one of the module's classes is a
+class input too: the class's elements one after another in the buffer,
 `readonly buffer ShaderInput { Step value[]; }`, as many as the host writes.
 
 ```py

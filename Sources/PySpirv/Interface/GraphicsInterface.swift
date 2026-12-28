@@ -112,8 +112,9 @@ public struct GraphicsInterface: Sendable {
     public var arguments: [(name: String, kind: ShaderArgumentKind)]
     /// `readonly buffer { <class> value; }`, std430: where either stage's
     /// parameter typed as one of the module's classes is read from, whole —
-    /// the host writes the class's fields at their std430 offsets. One class
-    /// per shader; it shares no binding with `arguments`.
+    /// the host writes the class's fields at their std430 offsets. It shares
+    /// no binding with `arguments`. This is the first class's binding; see
+    /// `ShaderClassInput.binding` for the others'.
     public var inputBinding: Int
     /// `sampler2D` per named texture, at its own binding, readable from
     /// either stage — `a(uv)` and `a_size` in the body, as in the compute

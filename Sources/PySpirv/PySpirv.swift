@@ -24,12 +24,16 @@ public struct CompiledShader: Sendable {
     /// a host's `VkVertexInputAttributeDescription`s have to feed. Empty for a
     /// vertex stage that takes no attributes, and for a single-stage target.
     public let vertexAttributes: [ShaderVertexAttribute]
+    /// The buffers the entry points read their class parameters from, each at
+    /// its own binding, in the order they are declared.
+    public let classInputs: [ShaderClassInput]
 
-    init(spirv: [UInt32], entryPoint: String, vertexEntryPoint: String? = nil, vertexAttributes: [ShaderVertexAttribute] = []) {
+    init(spirv: [UInt32], entryPoint: String, vertexEntryPoint: String? = nil, vertexAttributes: [ShaderVertexAttribute] = [], classInputs: [ShaderClassInput] = []) {
         self.spirv = spirv
         self.entryPoint = entryPoint
         self.vertexEntryPoint = vertexEntryPoint
         self.vertexAttributes = vertexAttributes
+        self.classInputs = classInputs
     }
 
     /// The same words as raw bytes, e.g. for writing a `.spv` file.
@@ -101,10 +105,11 @@ func compile(_ source: String, target: ShaderTarget, sourceFile: String?, search
         let taken = Swift.Set(program.functions[i.vertexEntryPoint]!.params.map(\.name))
         return CompiledShader(
             spirv: words, entryPoint: i.fragmentStageName, vertexEntryPoint: i.vertexStageName,
-            vertexAttributes: i.vertexAttributes.filter { taken.contains($0.name) }.sorted { $0.location < $1.location }
+            vertexAttributes: i.vertexAttributes.filter { taken.contains($0.name) }.sorted { $0.location < $1.location },
+            classInputs: program.classInputs
         )
     }
-    return CompiledShader(spirv: words, entryPoint: target.entryPoint)
+    return CompiledShader(spirv: words, entryPoint: target.entryPoint, classInputs: program.classInputs)
 }
 
 /// Parses PySpirv source, after `normalize`.
