@@ -14,8 +14,9 @@
 /// It is known by its class. Parameters of the same type, in either stage and
 /// under any name, read the same buffer.
 public struct ShaderClassInput: Sendable, Hashable {
-    /// The class as the module names it, which is also the `OpName` of the
-    /// struct inside the buffer's block.
+    /// The class's name, which is also the `OpName` of the struct inside the
+    /// buffer's block. An imported class has its module's in front, however
+    /// it was imported: `scene.Placement`.
     public let className: String
     /// A `list[…]` of the class, as many elements as the host binds.
     public let isList: Bool

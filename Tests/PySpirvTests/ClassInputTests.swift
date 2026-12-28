@@ -339,4 +339,40 @@ struct ClassInputTests {
         try validate(shader)
         #expect(reflected(shader) == ["3 uInput: P", "4 uInput_Q: Q"])
     }
+
+    @Test("an imported class is named after its module, however it is imported", arguments: [
+        ("from scene import Placement, Seen, place", "Placement", "Seen", "place"),
+        ("from scene import Placement as P, Seen, place", "P", "Seen", "place"),
+        ("import scene", "scene.Placement", "scene.Seen", "scene.place"),
+    ])
+    func imported(_ names: (statement: String, placement: String, seen: String, place: String)) throws {
+        let scene = """
+        class Placement:
+            model: float4x4
+
+        class Seen:
+            position: float4
+            uv: float2
+
+        def place(position: float3, uv: float2, placement: Placement) -> Seen:
+            return Seen(placement.model * float4(position, 1.0), uv)
+
+        """
+        let shader = try PySpirv.compile("""
+        \(names.statement)
+
+        class Look:
+            tint: float4
+
+        def vertex(position: float3, uv: float2, placement: \(names.placement)) -> \(names.seen):
+            return \(names.place)(position, uv, placement)
+
+        def fragment(s: \(names.seen), look: Look) -> float4:
+            return look.tint * s.uv.x
+        """, target: .nucleantUIGraphics, modules: ["scene": scene])
+        try validate(shader)
+        #expect(reflected(shader) == ["3 uInput: scene.Placement", "4 uInput_Look: Look"])
+        #expect(shader.classInputs.map(\.className) == ["scene.Placement", "Look"])
+        #expect(shader.vertexAttributes.map(\.name) == ["position", "uv"])
+    }
 }

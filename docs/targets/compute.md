@@ -140,6 +140,10 @@ name:
   class input at binding 5: Look
 ```
 
+A class imported from another module keeps that module's name in front,
+however it was imported: `from scene import Placement` is `scene.Placement` in
+all three places.
+
 **One class is one buffer.** Parameters of the same class, in either stage and
 under any name, read the same one. A `Light` and a `list[Light]` are two.
 
