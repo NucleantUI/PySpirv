@@ -14,8 +14,11 @@ final class ShaderCompiler {
     let builder = SpirvModuleBuilder()
     let program: ShaderProgram
     private var callGraph: [String: Swift.Set<String>] = [:]
+    /// The first fragment-only builtin (`discard`, `dfdx`) each function uses,
+    /// by the function's name in the call graph.
+    private var fragmentOnlyUses: [String: (builtin: String, line: Int, file: String?)] = [:]
     private var inlining: [String] = []
-    private var lambdaInstances: [LambdaKey: (id: SpirvId, returnType: ShaderType)] = [:]
+    private var lambdaInstances: [LambdaKey: (id: SpirvId, returnType: ShaderType, node: String)] = [:]
     private var lambdaCounter = 0
     /// Instances of the functions taking lists of any length or array
     /// arguments, by name and parameter types; and how many each has.
@@ -79,6 +82,7 @@ final class ShaderCompiler {
         }
 
         try checkRecursion()
+        try checkVertexStage()
         if let gles2 {
             try emitGLES2EntryPoints(gles2)
             return builder.build()
@@ -372,7 +376,17 @@ final class ShaderCompiler {
             list.append(v)
             return v
         }
+        // The host's vertex buffers, one location per attribute, under its
+        // Python name so a host can match them by reflection.
+        var attributes: [String: SpirvId] = [:]
         for param in vertex.params {
+            if let attribute = interface.vertexAttributes.first(where: { $0.name == param.name }) {
+                let v = builder.globalVariable(type: attribute.type, storage: .input, name: attribute.name)
+                builder.decorate(v, .location, [UInt32(attribute.location)])
+                attributes[attribute.name] = v
+                vertexInterface.append(v)
+                continue
+            }
             switch interface.inputs[param.name] {
             case .vertexIndex where vertexIndex == nil:
                 vertexIndex = builtIn(.vertexIndex, type: .int, name: "gl_VertexIndex", into: &vertexInterface)
@@ -396,7 +410,10 @@ final class ShaderCompiler {
 
             var args: [SpirvId] = []
             for param in vertex.params {
-                if let input = interface.inputs[param.name] {
+                // First: an attribute may be called what a fragment input is (`uv`).
+                if let attribute = attributes[param.name] {
+                    args.append(e.load(attribute, type: param.type).id)
+                } else if let input = interface.inputs[param.name] {
                     let value: Value
                     switch input {
                     case .vertexIndex: value = e.load(vertexIndex!, type: .int)
@@ -409,8 +426,8 @@ final class ShaderCompiler {
                     case .mouseClick: value = self.flipped(mouseInfo, 2, 3, resolution: resolution, e)
                     case .uv, .fragCoord, .pixel, .frontFacing:
                         throw PySpirvError("`\(param.name)` is a fragment input, not available in `\(interface.vertexEntryPoint)`", line: vertexLine)
-                    case .positionAttribute, .texcoordAttribute, .colorAttribute, .attribute:
-                        throw PySpirvError("`\(param.name)` is a vertex attribute, which only the OpenGL ES 2 graphics target reads; this one has no vertex buffers", line: vertexLine)
+                    case .positionAttribute, .texcoordAttribute, .colorAttribute:
+                        throw PySpirvError("`\(param.name)` is an input of OpenGL ES 2 output; in SPIR-V an attribute is one of `vertexAttributes`", line: vertexLine)
                     }
                     args.append(value.id)
                 } else if let index = interface.arguments.firstIndex(where: { $0.name == param.name }) {
@@ -519,7 +536,7 @@ final class ShaderCompiler {
                     case .resolution: value = resolution
                     case .mouse: value = self.flipped(mouseInfo, 0, 1, resolution: resolution, e)
                     case .mouseClick: value = self.flipped(mouseInfo, 2, 3, resolution: resolution, e)
-                    case .vertexIndex, .instanceIndex, .positionAttribute, .texcoordAttribute, .colorAttribute, .attribute:
+                    case .vertexIndex, .instanceIndex, .positionAttribute, .texcoordAttribute, .colorAttribute:
                         throw PySpirvError("`\(param.name)` is a vertex input, not available in `\(interface.fragmentEntryPoint)`", line: fragmentLine)
                     }
                     args.append(value.id)
@@ -788,7 +805,7 @@ final class ShaderCompiler {
         // By the types themselves: two array arguments or two textures print
         // alike but are different handles, each its own instance.
         let key = LambdaKey(name: template.name, line: template.line, types: args.map(\.type))
-        let instance: (id: SpirvId, returnType: ShaderType)
+        let instance: (id: SpirvId, returnType: ShaderType, node: String)
         if let existing = lambdaInstances[key] {
             instance = existing
         } else {
@@ -796,14 +813,17 @@ final class ShaderCompiler {
             let id = builder.allocate()
             let internalName = "\(template.name == "<lambda>" ? "lambda" : template.name)_\(lambdaCounter)"
             builder.name(id, internalName)
-            let emitter = FunctionEmitter(compiler: self, name: internalName, returnType: .void, sourceFile: program.origin(of: template.name))
+            // Its name in the call graph is no Python name, so it is no function's.
+            let node = "lambda \(internalName)"
+            let emitter = FunctionEmitter(compiler: self, name: node, returnType: .void, sourceFile: program.origin(of: template.name))
             let paramList = zip(params, args).map { (name: $0.arg, type: $1.type) }
             let typed = try PySpirvError.attributing(to: program.origin(of: template.name)) {
                 try emitter.emitLambda(id: id, params: paramList, body: template.lambda.body, line: template.line)
             }
-            instance = (id, typed)
+            instance = (id, typed, node)
             lambdaInstances[key] = instance
         }
+        recordCall(from: caller.functionName, to: instance.node)
         // A handle (array argument, list input, texture) is bound by the
         // instance; nothing is passed.
         let ids = args.filter { !$0.type.isHandle }.map(\.id)
@@ -860,6 +880,28 @@ final class ShaderCompiler {
 
     func recordCall(from: String, to: String) {
         callGraph[from, default: []].insert(to)
+    }
+
+    /// `function` uses `builtin`, which only a fragment stage has.
+    func recordFragmentOnly(_ builtin: String, in function: String, line: Int, file: String?) {
+        if fragmentOnlyUses[function] == nil { fragmentOnlyUses[function] = (builtin, line, file) }
+    }
+
+    /// A graphics module's functions are shared by its stages: what only a
+    /// fragment stage has may be used anywhere the vertex stage does not
+    /// reach, which is known once every call is.
+    private func checkVertexStage() throws {
+        guard case .graphics(let interface) = program.target else { return }
+        var seen: Swift.Set<String> = []
+        // The module variables' initializers run before either stage.
+        var pending = [interface.vertexEntryPoint, "py_globals"]
+        while let function = pending.popLast() {
+            guard seen.insert(function).inserted else { continue }
+            if let use = fragmentOnlyUses[function] {
+                throw PySpirvError("\(use.builtin)() is only available in the fragment stage, and `\(interface.vertexEntryPoint)` runs this too", line: use.line, file: use.file)
+            }
+            pending += (callGraph[function] ?? []).sorted()
+        }
     }
 
     private func checkRecursion() throws {

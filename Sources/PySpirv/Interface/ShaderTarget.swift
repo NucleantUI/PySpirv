@@ -354,6 +354,7 @@ struct EntrySignature {
             try addArguments(i.arguments, to: &fragmentTypes)
             try addTextures(i.textures, to: &vertexTypes)
             try addTextures(i.textures, to: &fragmentTypes)
+            try addAttributes(i.vertexAttributes, to: &vertexTypes)
             return [
                 i.vertexEntryPoint: EntrySignature(
                     entryPoint: i.vertexEntryPoint, outputType: nil,
@@ -364,6 +365,18 @@ struct EntrySignature {
                     parameterTypes: fragmentTypes, parameterNames: i.parameterNames(vertex: false), forwardsColor: true
                 ),
             ]
+        }
+    }
+
+    private static func addAttributes(_ attributes: [ShaderVertexAttribute], to types: inout [String: ShaderType]) throws {
+        for attribute in attributes {
+            if types[attribute.name] != nil {
+                throw PySpirvError("vertex attribute `\(attribute.name)` clashes with an input, argument or texture of the same name")
+            }
+            guard ShaderVertexAttribute.canBe(attribute.type) else {
+                throw PySpirvError("vertex attribute `\(attribute.name)` is a `\(attribute.type)`; an attribute is a float, int or uint, or a vector of them")
+            }
+            types[attribute.name] = attribute.type
         }
     }
 

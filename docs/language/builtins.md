@@ -16,8 +16,8 @@ vectors where GLSL allows it: `min(v, 0.5)`, `clamp(v, 0.0, 1.0)`,
 | Geometric | `length` `distance` `dot` `cross` `normalize` `faceforward` `reflect` `refract` |
 | Matrices | `transpose` `determinant` `inverse` `outerProduct(c, r)` (`len(r)` columns of `len(c)` rows) |
 | Vector relational | `any` `all` — on a `boolN` from a vector comparison |
-| Derivatives | `dfdx` / `dFdx` `dfdy` / `dFdy` `fwidth`, and the fine and coarse ones: `dFdxFine` / `dfdx_fine` `dFdyFine` `fwidthFine` `dFdxCoarse` `dFdyCoarse` `fwidthCoarse` — [fragment target](../targets/fragment.md) only: an error in compute as in GLSL, and in the graphics target's fragment stage |
-| Fragment control | `discard()` — fragment target only |
+| Derivatives | `dfdx` / `dFdx` `dfdy` / `dFdy` `fwidth`, and the fine and coarse ones: `dFdxFine` / `dfdx_fine` `dFdyFine` `fwidthFine` `dFdxCoarse` `dFdyCoarse` `fwidthCoarse` — the [fragment target](../targets/fragment.md) and the [graphics target](../targets/graphics.md)'s fragment stage: an error in compute as in GLSL, and in a vertex stage |
+| Fragment control | `discard()` — where the derivatives are |
 | Host resources | `layer(p: float2) -> float4` — the view under a `.shader(_:)` effect ([compute](../targets/compute.md) and [graphics](../targets/graphics.md) targets); `len(a)` on an array argument (`FloatArray` … `Float4Array`), a list, a tuple or a vector |
 | Textures | `a(p: float2) -> float4` and `a_size` (`int2`) for a `Texture` parameter `a` — compute and graphics targets, see [Textures](../targets/compute.md#textures) |
 
@@ -35,8 +35,9 @@ A module that binds the name itself wins, so a shader carrying its own
 !!! note "Previews on this site"
     WebGPU has no `isnan` / `isinf`, no 16-bit integers and no push
     constants, so a preview that uses them shows the translation error
-    instead of a picture. Derivatives and `discard` need the fragment
-    target, which the previews do not use. Everything else runs.
+    instead of a picture. Derivatives and `discard` need a fragment stage,
+    so a preview has them only in a `vertex` + `fragment` module. Everything
+    else runs.
 
 ## Not there yet
 

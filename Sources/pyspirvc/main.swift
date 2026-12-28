@@ -197,6 +197,10 @@ do {
         let outPath = output ?? base + ".spv"
         try words.withUnsafeBufferPointer { Data(buffer: $0) }.write(to: URL(fileURLWithPath: outPath))
         print("\(outPath): \(words.count) words" + (optimize.isEmpty ? "" : " (\(shader.spirv.count) before \(optimize.joined(separator: " ")))"))
+        // What the host's vertex input state has to feed.
+        for attribute in shader.vertexAttributes {
+            print("  vertex attribute at location \(attribute.location): \(attribute.name) \(attribute.type)")
+        }
     }
 } catch let error as PySpirvError where error.file == nil && error.line != nil {
     // `file:line: error:` — what editors and build logs link to the source.

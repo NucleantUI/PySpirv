@@ -37,14 +37,15 @@ def fragment(local: float2, seed: float, time: float) -> float4:
 
 ## Inputs
 
-There are no vertex buffers. The vertex stage has `vertex_index` and
-`instance_index` besides the uniforms and the arguments; the fragment stage
-has `uv`, `frag_coord`, `pixel` and `front_facing` besides those. A varying
-may shadow a built-in input (`uv` for a quad's own coordinate is common),
-but not an argument.
+The vertex stage has `vertex_index`, `instance_index` and its
+[vertex attributes](#vertex-attributes) besides the uniforms and the
+arguments; the fragment stage has `uv`, `frag_coord`, `pixel` and
+`front_facing` besides those. A varying may shadow a built-in input (`uv` for
+a quad's own coordinate is common), but not an argument.
 
 | parameter | vertex | fragment |
 |---|---|---|
+| any other name: a [vertex attribute](#vertex-attributes) | ✓ | |
 | `vertex_index` `instance_index` (`int`) | ✓ | |
 | `time` `time_delta` `frame` `resolution` `mouse` `mouse_click` | ✓ | ✓ |
 | *arguments* | ✓ | ✓ |
@@ -60,9 +61,83 @@ is one uniform that either stage may declare: the `Texture` parameters of
 both stages are one set, bound in the order their names first appear, the
 vertex stage's first.
 
-The fragment stage has no derivatives (`dfdx`, `dfdy`, `fwidth`) and no
-`discard()` yet: those are refused in this target. Only the
-[fragment target](fragment.md) has them today.
+`discard()` and the derivatives (`dfdx`, `dfdy`, `fwidth`) work in
+`fragment` and in any function it calls. Where `vertex` reaches one, it is an
+error at that line. A texture is still sampled at LOD 0 in both stages, so its
+mipmaps are not read.
+
+## Vertex attributes
+
+A parameter of `vertex` that is none of the above is read from the host's
+vertex buffers. This is a mesh out of a glTF file:
+
+```py
+class Scene:
+    view_projection: float4x4
+    model: float4x4
+
+
+class Seen:
+    position: float4
+    uv: float2
+    normal: float3
+
+
+def vertex(position: float3, normal: float3, texcoord: float2, scene: Scene) -> Seen:
+    world = scene.model * float4(position, 1.0)
+    return Seen(scene.view_projection * world, uv=texcoord,
+                normal=(scene.model * float4(normal, 0.0)).xyz)
+
+
+def fragment(uv: float2, normal: float3, albedo: Texture) -> float4:
+    color = albedo(uv)
+    if color.a < 0.5:
+        discard()
+    return float4(color.rgb * max(normalize(normal).z, 0.0), color.a)
+```
+
+**Locations follow the parameters.** The first attribute is at location 0, the
+next at 1, whatever other inputs stand between them: here `position` 0,
+`normal` 1, `texcoord` 2. In the module each is an `Input` variable of
+`vertex_main` with that `Location` and the parameter's name as its `OpName`, so
+a host can match its buffers by either.
+
+**The type is the shader's side of the vertex format.** An attribute is a
+`float`, `int` or `uint`, or a vector of 2 to 4 of them, and needs its
+annotation. A `float4` takes any float, `UNORM` or `SNORM` format
+(`R8G8B8A8_UNORM` for a colour), a `uint4` a `UINT` one (`R8G8B8A8_UINT` for
+joints), an `int2` a `SINT` one. A matrix is passed as its columns.
+
+**The rest is the host's.** Buffer bindings, strides, offsets and the input
+rate are pipeline state the module says nothing about: a per-instance
+attribute is written like any other.
+
+`pyspirvc` prints the attributes of what it compiles, and
+`CompiledShader.vertexAttributes` has them in Swift:
+
+```text
+mesh.spv: 1001 words
+  vertex attribute at location 0: position float3
+  vertex attribute at location 1: normal float3
+  vertex attribute at location 2: texcoord float2
+```
+
+!!! warning "A misspelled input is an attribute"
+    `vertex_indx: int`, or an argument missing from `arguments`, compiles as a
+    vertex attribute the host never feeds. If a vertex stage draws nothing,
+    look at the printed attributes first.
+
+A host whose locations are fixed lists them, and then `vertex` may take those
+and no others:
+
+```swift
+var interface = GraphicsInterface.nucleantUI
+interface.vertexAttributes = [
+    ShaderVertexAttribute(name: "position", type: .float(3), location: 0),
+    ShaderVertexAttribute(name: "texcoord", type: .float(2), location: 5),
+]
+let shader = try PySpirv.compile(source, target: .graphics(interface))
+```
 
 ## In Swift
 

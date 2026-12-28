@@ -23,6 +23,7 @@ public struct CompiledShader: Sendable {
     let spirv: [UInt32]            // little-endian words, magic first
     let entryPoint: String         // `pName` for the stage (the fragment stage's, for .graphics)
     let vertexEntryPoint: String?  // the vertex stage's, for .graphics
+    let vertexAttributes: [ShaderVertexAttribute]  // what it reads from the vertex buffers, by location
     var bytes: Data                // the same words as bytes, e.g. for a .spv file
 }
 ```

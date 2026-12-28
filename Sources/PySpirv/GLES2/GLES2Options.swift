@@ -43,9 +43,10 @@ public struct GLES2Options: Sendable, Hashable {
     /// `float3` or `float4` to match; the generated vertex stage fills in
     /// `z = 0` and `w = 1`.
     public var positionSize: Int
-    /// More vertex attributes a graphics target's `vertex` takes, each a
-    /// parameter of the attribute's name: `["normal": .float3]`. A `float`,
-    /// `float2`, `float3` or `float4`.
+    /// The vertex attributes a graphics target's `vertex` may take besides
+    /// `position`, `texcoord` and `color`, each a parameter of the
+    /// attribute's name: `["normal": .float3]`. A `float`, `float2`, `float3`
+    /// or `float4`. Empty, they are whatever it declares, as in SPIR-V.
     public var attributes: [String: ShaderArgumentKind]
     /// The `vec2` texture coordinate each vertex comes with, passed on as `uvVarying`.
     public var texcoordAttribute: String

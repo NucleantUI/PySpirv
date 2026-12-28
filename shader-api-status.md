@@ -51,14 +51,13 @@ and the `unpack…` of each; Metal's `pack_float_to_unorm4x8` /
 ### Vector relational
 `any` `all` (on `boolN` from vector comparisons)
 
-### Derivatives (fragment target only)
+### Derivatives (fragment target, graphics target's fragment stage)
 `dfdx` / `dFdx`, `dfdy` / `dFdy`, `fwidth`, and the fine and coarse ones
 (`dFdxFine` / `dfdx_fine`, `dFdyCoarse`, `fwidthFine`, …, capability
 `DerivativeControl`). They are an error in the compute
-target, as in GLSL compute, and also in the graphics target's fragment stage
-(see Not yet).
+target, as in GLSL compute, and wherever a graphics target's `vertex` reaches.
 
-### Fragment control (fragment target only)
+### Fragment control (fragment target, graphics target's fragment stage)
 `discard()` → `OpKill`
 
 ### Host resources (compute and graphics targets)
@@ -141,7 +140,9 @@ Output is `fragColor` at `location 0`. Returning nothing from `main` forwards
 
 Graphics target (`.nucleantUIGraphics`, NucleantUI's `VertexShader`):
 - `vertex` takes `vertex_index`, `instance_index`, the uniforms (`time` …
-  `mouse_click`), arguments and textures. It returns a class whose first field
+  `mouse_click`), arguments and textures. Any other parameter, a float, int or
+  uint or a vector of them, is a vertex attribute, at locations 0, 1, 2… in
+  the order declared. It returns a class whose first field
   is the `float4` position.
 - `fragment` takes the uniforms, arguments, textures, `uv`, `frag_coord`,
   `pixel`, `front_facing`, and the varyings by name.
@@ -153,7 +154,6 @@ Graphics target (`.nucleantUIGraphics`, NucleantUI's `VertexShader`):
 |---------|-------|
 | texture reads beyond `a(uv)` | Implicit LOD in a fragment stage, an explicit `lod` / `grad`, `fetch`, `gather`, `a_levels`, and cube, 3D and array images. See expand-api.md. |
 | textures in the fragment target | Only the compute and graphics targets declare them. |
-| derivatives and `discard()` in the graphics target's fragment stage | Refused today, with the compute target's message. |
 | list parameters, `for x in xs` | A list's length is only known from its value. A `list[...]` parameter currently crashes the compiler instead of reporting an error. Loop over `range(len(xs))` instead. |
 | matrix kind conversion (`half3x3(float3x3)`) | Column-wise `OpFConvert`. |
 | `\` line continuation | PySwiftAST rejects it; wrap the expression in parentheses. |

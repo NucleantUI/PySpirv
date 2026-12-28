@@ -20,11 +20,16 @@ public struct CompiledShader: Sendable {
     /// The vertex stage's entry point in the same module, for a `.graphics`
     /// target; nil for a single-stage one.
     public let vertexEntryPoint: String?
+    /// What the vertex stage reads from the vertex buffers, by location: what
+    /// a host's `VkVertexInputAttributeDescription`s have to feed. Empty for a
+    /// vertex stage that takes no attributes, and for a single-stage target.
+    public let vertexAttributes: [ShaderVertexAttribute]
 
-    init(spirv: [UInt32], entryPoint: String, vertexEntryPoint: String? = nil) {
+    init(spirv: [UInt32], entryPoint: String, vertexEntryPoint: String? = nil, vertexAttributes: [ShaderVertexAttribute] = []) {
         self.spirv = spirv
         self.entryPoint = entryPoint
         self.vertexEntryPoint = vertexEntryPoint
+        self.vertexAttributes = vertexAttributes
     }
 
     /// The same words as raw bytes, e.g. for writing a `.spv` file.
@@ -85,14 +90,19 @@ public func compile(contentsOf file: URL, target: ShaderTarget, modules: String?
 func compile(_ source: String, target: ShaderTarget, sourceFile: String?, searching modules: ShaderModules) throws -> CompiledShader {
     let linker = ModuleLinker(modules: modules)
     let module = try linker.link(parse(source))
-    let target = target.inferringTextures(from: module)
+    let target = target.inferringTextures(from: module).inferringVertexAttributes(from: module)
     let program = try ShaderProgram(module: module, target: target, origins: linker.origins)
     let compiler = ShaderCompiler(program: program, sourceFile: sourceFile)
     let words = try compiler.compile()
     // The names in the module, which for a graphics pair are not the
     // Python ones — see `GraphicsInterface.vertexStageName`.
     if case .graphics(let i) = target {
-        return CompiledShader(spirv: words, entryPoint: i.fragmentStageName, vertexEntryPoint: i.vertexStageName)
+        // An interface may list attributes this vertex stage does not take.
+        let taken = Swift.Set(program.functions[i.vertexEntryPoint]!.params.map(\.name))
+        return CompiledShader(
+            spirv: words, entryPoint: i.fragmentStageName, vertexEntryPoint: i.vertexStageName,
+            vertexAttributes: i.vertexAttributes.filter { taken.contains($0.name) }.sorted { $0.location < $1.location }
+        )
     }
     return CompiledShader(spirv: words, entryPoint: target.entryPoint)
 }
