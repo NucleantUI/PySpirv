@@ -28,7 +28,8 @@ final class ShaderCompiler {
     /// Compute-target resources, created on first use.
     private var contentImage: SpirvId?
     private var argumentBuffer: SpirvId?
-    private var inputBuffer: SpirvId?
+    /// The class inputs' buffers, by the parameter type that reads them.
+    private var inputBuffers: [ShaderType: SpirvId] = [:]
     /// Types whose std430 layout has been decorated already.
     private var laidOut: Swift.Set<ShaderType> = []
     /// The named textures' sampler globals, by name, created on first use.
@@ -323,8 +324,8 @@ final class ShaderCompiler {
                     // A handle, not a value: the sampler is a module-level
                     // uniform the body reaches by name, as an array argument is.
                     continue
-                } else if param.type == self.program.inputType {
-                    if let value = self.loadInput(e) { args.append(value.id) }
+                } else if let input = self.program.classInputs.first(where: { $0.type == param.type }) {
+                    if let value = self.loadInput(input, e) { args.append(value.id) }
                 } else {
                     throw PySpirvError("`\(param.name)` is not a shader input", line: line)
                 }
@@ -436,8 +437,8 @@ final class ShaderCompiler {
                     }
                 } else if interface.textures.contains(where: { $0.name == param.name }) {
                     continue   // a handle: the sampler is a module-level uniform
-                } else if param.type == self.program.inputType {
-                    if let value = self.loadInput(e) { args.append(value.id) }
+                } else if let input = self.program.classInputs.first(where: { $0.type == param.type }) {
+                    if let value = self.loadInput(input, e) { args.append(value.id) }
                 } else {
                     throw PySpirvError("`\(param.name)` is not a shader input", line: vertexLine)
                 }
@@ -546,8 +547,8 @@ final class ShaderCompiler {
                     }
                 } else if interface.textures.contains(where: { $0.name == param.name }) {
                     continue   // a handle: the sampler is a module-level uniform
-                } else if param.type == self.program.inputType {
-                    if let value = self.loadInput(e) { args.append(value.id) }
+                } else if let input = self.program.classInputs.first(where: { $0.type == param.type }) {
+                    if let value = self.loadInput(input, e) { args.append(value.id) }
                 } else {
                     throw PySpirvError("`\(param.name)` is not a shader input", line: fragmentLine)
                 }
@@ -560,54 +561,54 @@ final class ShaderCompiler {
 
     // MARK: - Class input
 
-    /// The class input, read whole from `uInput` — `readonly buffer
-    /// ShaderInput { <class> value; }` at the target's input binding. nil for
-    /// a list input, which is a handle the body reads an element at a time.
-    private func loadInput(_ e: FunctionEmitter) -> Value? {
-        let type = program.inputType!
-        if case .inputList = type { return nil }
-        let ptr = e.emit(.opAccessChain, type: .pointer(.uniform, type), [inputBufferVariable(), e.builder.constant(int: 0)])
-        return e.load(ptr.id, type: type)
+    /// A class input, read whole from its buffer — `readonly buffer
+    /// ShaderInput { <class> value; }` at its binding. nil for a list input,
+    /// which is a handle the body reads an element at a time.
+    private func loadInput(_ input: ShaderClassInput, _ e: FunctionEmitter) -> Value? {
+        if input.isList { return nil }
+        let ptr = e.emit(.opAccessChain, type: .pointer(.uniform, input.type), [inputBufferVariable(input.type), e.builder.constant(int: 0)])
+        return e.load(ptr.id, type: input.type)
     }
 
-    /// `uInput`: the class as `ShaderInput`'s one member — or, for a list
-    /// input, the class's elements one after another, `<class> value[]` at
-    /// the class's std430 stride.
-    private func inputBufferVariable() -> SpirvId {
-        if let v = inputBuffer { return v }
+    /// The buffer parameters of type `parameter` read: the class as
+    /// `ShaderInput`'s one member — or, for a list input, the class's elements
+    /// one after another, `<class> value[]` at the class's std430 stride.
+    private func inputBufferVariable(_ parameter: ShaderType) -> SpirvId {
+        if let v = inputBuffers[parameter] { return v }
+        let index = program.classInputs.firstIndex { $0.type == parameter }!
+        let input = program.classInputs[index]
         let type: ShaderType
-        if case .inputList(let element) = program.inputType! {
+        if case .inputList(let element) = parameter {
             type = .runtimeArray(element)
             decorateLayout(element)
             builder.decorate(builder.type(type), .arrayStride, [UInt32(element.std430Stride!)])
         } else {
-            type = program.inputType!
+            type = parameter
             decorateLayout(type)
         }
-        let binding = program.target.inputBinding!
         let block = ShaderType.structure(name: "ShaderInput", members: [("value", type)])
         let blockId = builder.type(block)
         builder.decorate(blockId, .bufferBlock)
         builder.memberDecorate(blockId, 0, .offset, [0])
         builder.memberDecorate(blockId, 0, .nonWritable)
-        let v = builder.globalVariable(type: block, storage: .uniform, name: "uInput")
-        builder.decorate(v, .descriptorSet, [UInt32(binding.set)])
-        builder.decorate(v, .binding, [UInt32(binding.binding)])
-        inputBuffer = v
+        let v = builder.globalVariable(type: block, storage: .uniform, name: input.variableName(isFirst: index == 0))
+        builder.decorate(v, .descriptorSet, [UInt32(program.target.inputBinding!.set)])
+        builder.decorate(v, .binding, [UInt32(input.binding)])
+        inputBuffers[parameter] = v
         return v
     }
 
-    /// `len(a)` for the list input: how many whole elements the buffer the
-    /// host binds holds.
-    func inputListCount(from e: FunctionEmitter, line: Int) throws -> Value {
-        let count = e.emit(.opArrayLength, type: .uint, [inputBufferVariable(), 0])
+    /// `len(a)` for the list input of `element`s: how many whole elements the
+    /// buffer the host binds holds.
+    func inputListCount(_ element: ShaderType, from e: FunctionEmitter, line: Int) throws -> Value {
+        let count = e.emit(.opArrayLength, type: .uint, [inputBufferVariable(.inputList(element)), 0])
         return try e.convert(count, to: .int, line: line)
     }
 
     /// `a[i]` for the list input of `element`s: clamped to the ends, zero
     /// when empty, as an array argument's.
     func loadInputListElement(_ element: ShaderType, index: Value, from e: FunctionEmitter, line: Int) throws -> Value {
-        let count = try inputListCount(from: e, line: line)
+        let count = try inputListCount(element, from: e, line: line)
         let index = try e.convert(index, to: .int, line: line)
         let zero = e.builder.constant(int: 0)
         let last = e.emit(.opISub, type: .int, [count.id, e.builder.constant(int: 1)])
@@ -618,7 +619,7 @@ final class ShaderCompiler {
         e.store(value.ptr, e.builder.zero(of: element))
         let nonEmpty = e.emit(.opSGreaterThan, type: .bool, [count.id, zero])
         e.emitIf(nonEmpty) {
-            let ptr = e.emit(.opAccessChain, type: .pointer(.uniform, element), [inputBufferVariable(), zero, clamped.id])
+            let ptr = e.emit(.opAccessChain, type: .pointer(.uniform, element), [inputBufferVariable(.inputList(element)), zero, clamped.id])
             e.store(value.ptr, e.load(ptr.id, type: element).id)
         }
         return e.load(value.ptr, type: element)

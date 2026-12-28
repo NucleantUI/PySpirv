@@ -49,10 +49,10 @@ final class ShaderProgram {
     private(set) var lambdas: [String: LambdaTemplate] = [:]
     /// `class` declarations: plain structs of annotated fields.
     private(set) var structs: [String: ShaderType] = [:]
-    /// What an entry point takes as its input from the target's input
-    /// buffer: a class, read whole, or a list of one (`.inputList`), read an
-    /// element at a time; nil when none does.
-    private(set) var inputType: ShaderType?
+    /// What the entry points read from the host's buffers: a class, read
+    /// whole, or a list of one (`.inputList`), read an element at a time.
+    /// One per type, in the order they are declared, the vertex stage's first.
+    private(set) var classInputs: [ShaderClassInput] = []
     /// The class the vertex stage returns, which the fragment stage may take
     /// whole instead of field by field.
     private(set) var varyingsStruct: ShaderType?
@@ -399,16 +399,19 @@ final class ShaderProgram {
         guard let binding = target.inputBinding else {
             throw PySpirvError("`\(name)`: a class input needs the compute or graphics target, which have a buffer to read it from", line: def.lineno)
         }
-        if let inputType, inputType != type {
-            throw PySpirvError("`\(name)`: a shader takes one input class, and it already takes `\(inputType)`", line: def.lineno)
-        }
+        if classInputs.contains(where: { $0.type == type }) { return type }
         if !target.arguments.isEmpty, target.argumentsBinding?.binding == binding.binding {
             throw PySpirvError("`\(name)`: the class input and the shader arguments are both at binding \(binding.binding)", line: def.lineno)
         }
         guard structs[className]!.std430 != nil else {
             throw PySpirvError("`\(name)`: class `\(className)` cannot be read from a buffer — its fields must be 32-bit numbers, vectors, matrices, fixed-size lists or classes of them (no `bool`)", line: def.lineno)
         }
-        inputType = type
+        var isList = false
+        if case .inputList = type { isList = true }
+        classInputs.append(ShaderClassInput(
+            className: className, isList: isList,
+            binding: classInputs.isEmpty ? binding.binding : target.highestBinding + classInputs.count, type: type
+        ))
         return type
     }
 

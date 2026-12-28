@@ -284,17 +284,6 @@ struct ListInputTests {
             return float4(1.0)
         """, "cannot be read from a buffer")
 
-        refuses("""
-        class Step:
-            color: float4
-
-        class Look:
-            tint: float4
-
-        def main(uv: float2, look: Look, steps: list[Step]) -> float4:
-            return look.tint
-        """, "one input class")
-
         refuses(Self.computeSteps, target: .computeImage(.nucleantUI(samplesContent: false, arguments: [("gain", .float)])),
                 "both at binding 3")
 

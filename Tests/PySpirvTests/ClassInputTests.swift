@@ -174,23 +174,6 @@ struct ClassInputTests {
             return float4(1.0)
         """, "cannot be read from a buffer")
 
-        refuses("""
-        class A:
-            x: float
-
-        class B:
-            y: float
-
-        def vertex(vertex_index: int, a: A) -> V:
-            return V(position=float4(0.0))
-
-        class V:
-            position: float4
-
-        def fragment(b: B) -> float4:
-            return float4(b.y)
-        """, target: .nucleantUIGraphics, "one input class")
-
         refuses(Self.glow, target: .computeImage(.nucleantUI(samplesContent: false, arguments: [("gain", .float)])),
                 "both at binding 3")
 
@@ -210,5 +193,186 @@ struct ClassInputTests {
         """, target: .computeImage(interface))
         try validate(shader)
         #expect(bindings(SpirvWords(words: shader.spirv)) == [0, 1, 3, 5])
+    }
+
+    // MARK: Several
+
+    /// What a host reflecting the module sees of its class inputs: the
+    /// buffer's name, the class inside it and its binding, by binding.
+    private func reflected(_ shader: CompiledShader) -> [String] {
+        let all = SpirvWords(words: shader.spirv).instructions
+        func operands(_ op: SpirvOp) -> [[UInt32]] { all.filter { $0.opcode == op.rawValue }.map(\.operands) }
+        var names: [UInt32: String] = [:]
+        for o in operands(.opName) { names[o[0]] = SpirvInstruction.decode(string: o, from: 1).string }
+        var pointees: [UInt32: UInt32] = [:]
+        for o in operands(.opTypePointer) { pointees[o[0]] = o[2] }
+        var members: [UInt32: [UInt32]] = [:]
+        for o in operands(.opTypeStruct) { members[o[0]] = Array(o.dropFirst()) }
+        var elements: [UInt32: UInt32] = [:]
+        for o in operands(.opTypeRuntimeArray) { elements[o[0]] = o[1] }
+        var out: [(UInt32, String)] = []
+        for v in operands(.opVariable) {
+            guard let block = pointees[v[0]], names[block] == "ShaderInput", let value = members[block]?.first else { continue }
+            let binding = operands(.opDecorate).first { $0[0] == v[1] && $0[1] == SpirvDecoration.binding.rawValue }![2]
+            let held = elements[value].map { "list[\(names[$0]!)]" } ?? names[value]!
+            out.append((binding, "\(binding) \(names[v[1]]!): \(held)"))
+        }
+        return out.sorted { $0.0 < $1.0 }.map(\.1)
+    }
+
+    /// A mesh draw: the scene's matrices, written per draw, and the
+    /// material's values, in buffers of their own.
+    static let mesh = """
+    class Look:
+        tint: float4
+        cutoff: float
+
+    class Placement:
+        view_projection: float4x4
+        model: float4x4
+
+    class Seen:
+        position: float4
+        uv: float2
+
+    def fragment(s: Seen, look: Look, albedo: Texture, detail: Texture) -> float4:
+        color = albedo(s.uv) * detail(s.uv) * look.tint
+        if color.a < look.cutoff:
+            discard()
+        return color
+
+    def vertex(position: float3, texcoord: float2, placement: Placement) -> Seen:
+        return Seen(placement.view_projection * placement.model * float4(position, 1.0), texcoord)
+    """
+
+    @Test("each stage its own class: the vertex stage's at 3, the other above the textures")
+    func several() throws {
+        let shader = try PySpirv.compile(Self.mesh, target: .nucleantUIGraphics)
+        try validate(shader)
+        #expect(bindings(SpirvWords(words: shader.spirv)) == [1, 3, 4, 5, 6], "uniforms, Placement, two textures, Look")
+        // The vertex stage's first, though `fragment` and `Look` come first in the file.
+        #expect(reflected(shader) == ["3 uInput: Placement", "6 uInput_Look: Look"])
+        #expect(shader.classInputs.map(\.className) == ["Placement", "Look"])
+        #expect(shader.classInputs.map(\.binding) == [3, 6])
+        #expect(shader.classInputs.map(\.isList) == [false, false])
+    }
+
+    @Test("one class is one buffer, whatever its parameters are called and however many inputs there are")
+    func sharedAmongSeveral() throws {
+        let shader = try PySpirv.compile("""
+        class A:
+            x: float
+
+        class B:
+            y: float
+
+        class V:
+            position: float4
+
+        def vertex(a: A, b: B) -> V:
+            return V(float4(a.x, b.y, 0.0, 1.0))
+
+        def fragment(other: B, same: A) -> float4:
+            return float4(other.y, same.x, 0.0, 1.0)
+        """, target: .nucleantUIGraphics)
+        try validate(shader)
+        #expect(reflected(shader) == ["3 uInput: A", "4 uInput_B: B"])
+    }
+
+    @Test("a class, a list of it and a list of another, each read from its own buffer")
+    func lists() throws {
+        let shader = try PySpirv.compile("""
+        class Light:
+            color: float3
+            at: float3
+
+        class Step:
+            level: float
+
+        def total(steps: list[Step]) -> float:
+            t = 0.0
+            for i in range(len(steps)):
+                t += steps[i].level
+            return t
+
+        def main(uv: float2, key: Light, lights: list[Light], steps: list[Step]) -> float4:
+            c = key.color
+            for i in range(len(lights)):
+                c += lights[i].color
+            return float4(c * total(steps), 1.0)
+        """, target: .nucleantUI)
+        try validate(shader)
+        #expect(reflected(shader) == ["3 uInput: Light", "4 uInput_list_Light: list[Light]", "5 uInput_list_Step: list[Step]"])
+        // Each `len` measures the buffer of the list it is given.
+        let words = SpirvWords(words: shader.spirv).instructions
+        let measured = Set(words.filter { $0.opcode == SpirvOp.opArrayLength.rawValue }.map { $0.operands[2] })
+        #expect(measured.count == 2)
+    }
+
+    @Test("an interface's own bindings: the first at `inputBinding`, the others above everything")
+    func interfaceBindings() throws {
+        var interface = GraphicsInterface.nucleantUI(samplesContent: true, arguments: [("gain", .float)])
+        interface.inputBinding = 9
+        interface.textures = [ShaderTexture(name: "albedo", binding: 20), ShaderTexture(name: "detail", binding: 5)]
+        let shader = try PySpirv.compile(Self.mesh, target: .graphics(interface))
+        try validate(shader)
+        #expect(reflected(shader) == ["9 uInput: Placement", "21 uInput_Look: Look"])
+    }
+
+    @Test("classes sharing a nested class lay it out once")
+    func sharedNested() throws {
+        let shader = try PySpirv.compile("""
+        class Pair:
+            a: float
+            b: float2
+
+        class P:
+            pair: Pair
+
+        class Q:
+            scale: float
+            pair: Pair
+
+        def main(p: P, q: Q) -> float4:
+            return float4(p.pair.b * q.scale, q.pair.b)
+        """, target: .nucleantUI)
+        try validate(shader)
+        #expect(reflected(shader) == ["3 uInput: P", "4 uInput_Q: Q"])
+    }
+
+    @Test("an imported class is named after its module, however it is imported", arguments: [
+        ("from scene import Placement, Seen, place", "Placement", "Seen", "place"),
+        ("from scene import Placement as P, Seen, place", "P", "Seen", "place"),
+        ("import scene", "scene.Placement", "scene.Seen", "scene.place"),
+    ])
+    func imported(_ names: (statement: String, placement: String, seen: String, place: String)) throws {
+        let scene = """
+        class Placement:
+            model: float4x4
+
+        class Seen:
+            position: float4
+            uv: float2
+
+        def place(position: float3, uv: float2, placement: Placement) -> Seen:
+            return Seen(placement.model * float4(position, 1.0), uv)
+
+        """
+        let shader = try PySpirv.compile("""
+        \(names.statement)
+
+        class Look:
+            tint: float4
+
+        def vertex(position: float3, uv: float2, placement: \(names.placement)) -> \(names.seen):
+            return \(names.place)(position, uv, placement)
+
+        def fragment(s: \(names.seen), look: Look) -> float4:
+            return look.tint * s.uv.x
+        """, target: .nucleantUIGraphics, modules: ["scene": scene])
+        try validate(shader)
+        #expect(reflected(shader) == ["3 uInput: scene.Placement", "4 uInput_Look: Look"])
+        #expect(shader.classInputs.map(\.className) == ["scene.Placement", "Look"])
+        #expect(shader.vertexAttributes.map(\.name) == ["position", "uv"])
     }
 }

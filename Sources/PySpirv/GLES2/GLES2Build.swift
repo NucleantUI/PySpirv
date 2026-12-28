@@ -82,7 +82,7 @@ final class GLES2Build {
                     case .inputList:
                         throw PySpirvError("the list input `\(param.name)` is read from a storage buffer, which OpenGL ES 2 does not have", line: line)
                     default:
-                        if let input = program.inputType, param.type == input, param.type != program.varyingsStruct {
+                        if program.classInputs.contains(where: { $0.type == param.type }), param.type != program.varyingsStruct {
                             throw PySpirvError("the class input `\(param.name)` is read from a storage buffer, which OpenGL ES 2 does not have; pass its fields as shader arguments", line: line)
                         }
                     }

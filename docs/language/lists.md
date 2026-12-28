@@ -113,7 +113,7 @@ def main(uv: float2, points: Float2Array) -> float4:
 ## A list of a class as input
 
 On the compute and graphics targets, a `main` parameter annotated
-`list[Step]`, `Step` a module class, is the shader's
+`list[Step]`, `Step` a module class, is a
 [list input](../targets/compute.md#a-list-of-a-class-as-input): the host's
 `Step`s, read from its buffer the way an array argument is — `steps[i]`
 clamped and zero when empty, `len(steps)` counting, never stored. A function

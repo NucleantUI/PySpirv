@@ -201,6 +201,9 @@ do {
         for attribute in shader.vertexAttributes {
             print("  vertex attribute at location \(attribute.location): \(attribute.name) \(attribute.type)")
         }
+        for input in shader.classInputs {
+            print("  class input at binding \(input.binding): \(input.isList ? "list[\(input.className)]" : input.className)")
+        }
     }
 } catch let error as PySpirvError where error.file == nil && error.line != nil {
     // `file:line: error:` — what editors and build logs link to the source.
