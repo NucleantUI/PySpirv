@@ -317,7 +317,7 @@ final class ShaderProgram {
                 guard let type = try entry.parameterTypes[arg.arg]
                         ?? classParameter(arg.arg, annotation: arg.annotation, of: def) else {
                     let names = entry.parameterNames.joined(separator: ", ")
-                    throw PySpirvError("`\(def.name)` parameter `\(arg.arg)` is not a shader input; available: \(names)", line: def.lineno)
+                    throw PySpirvError("`\(def.name)` parameter `\(arg.arg)` is not a shader input; available: \(names)" + attributeHint(arg.annotation, of: def), line: def.lineno)
                 }
                 if let ann = arg.annotation {
                     let declared = try resolveType(ann, line: def.lineno)
@@ -362,6 +362,14 @@ final class ShaderProgram {
 
         functions[def.name] = ShaderFunctionSignature(name: def.name, params: params, returnType: returnType, def: def, control: control)
         functionOrder.append(def.name)
+    }
+
+    /// Why a vertex stage's unknown parameter is no vertex attribute either:
+    /// its annotation is missing, or not a type an attribute can have.
+    private func attributeHint(_ annotation: Expression?, of def: FunctionDef) -> String {
+        guard case .graphics(let i) = target, def.name == i.vertexEntryPoint else { return "" }
+        if let annotation, let type = try? resolveType(annotation, line: def.lineno), ShaderVertexAttribute.canBe(type) { return "" }
+        return "; any other parameter is a vertex attribute, annotated as a float, int or uint, or a vector of them"
     }
 
     /// An entry point's parameter typed as one of the module's classes, or as

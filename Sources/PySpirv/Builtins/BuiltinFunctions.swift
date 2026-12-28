@@ -302,9 +302,15 @@ extension FunctionEmitter {
     // MARK: Helpers
 
     /// Screen-space derivatives and `discard` exist only in a fragment stage.
+    /// In a graphics module that is every function its vertex stage does not
+    /// reach, which `ShaderCompiler.checkVertexStage` checks.
     private func requireFragment(_ name: String, _ line: Int) throws {
-        if case .fragment = program.target { return }
-        throw PySpirvError("\(name)() is only available in the fragment target (a compute shader has no derivatives); return the value without it", line: line)
+        switch program.target {
+        case .fragment: return
+        case .graphics: compiler.recordFragmentOnly(name, in: functionName, line: line, file: sourceFile)
+        case .computeImage:
+            throw PySpirvError("\(name)() is only available in the fragment target and the graphics target's fragment stage (a compute shader has no derivatives); return the value without it", line: line)
+        }
     }
 
     private func arity(_ name: String, _ args: [Value], _ n: Int, _ line: Int) throws {

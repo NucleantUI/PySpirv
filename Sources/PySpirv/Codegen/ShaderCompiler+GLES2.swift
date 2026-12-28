@@ -213,7 +213,6 @@ extension ShaderCompiler {
             let v = try glOutput("v_" + name, type, location: k, line: vertexLine)
             outputs.append(v)
         }
-        var nextAttribute = 3
         try glEntryPoint(.vertex, def: vertexLine, file: program.origin(of: interface.vertexEntryPoint)) { e in
             func attribute(_ name: String, _ type: ShaderType, location: Int) throws -> Value {
                 let v = try self.glInput(name, type, location: location, line: vertexLine)
@@ -221,7 +220,10 @@ extension ShaderCompiler {
             }
             var args: [SpirvId] = []
             for param in vertex.params {
-                if let input = interface.inputs[param.name] {
+                if let named = interface.vertexAttributes.first(where: { $0.name == param.name }) {
+                    // After the three the options name.
+                    args.append(try attribute(named.name, named.type, location: 3 + named.location).id)
+                } else if let input = interface.inputs[param.name] {
                     switch input {
                     case .positionAttribute(let size):
                         args.append(try attribute(options.positionAttribute, .float(size), location: 0).id)
@@ -229,9 +231,6 @@ extension ShaderCompiler {
                         args.append(try attribute(options.texcoordAttribute, .float(2), location: 1).id)
                     case .colorAttribute:
                         args.append(try attribute(options.colorAttribute, .float(4), location: 2).id)
-                    case .attribute(let type):
-                        args.append(try attribute(param.name, type, location: nextAttribute).id)
-                        nextAttribute += 1
                     case .vertexIndex:
                         let v = try self.glBuiltIn(.vertexIndex, "gl_VertexIndex", .int, .input, line: vertexLine)
                         args.append(e.load(v, type: .int).id)
@@ -314,7 +313,7 @@ extension ShaderCompiler {
                         args.append(e.load(v, type: .bool).id)
                     case .resolution:
                         args.append(try readResolution().id)
-                    case .vertexIndex, .instanceIndex, .positionAttribute, .texcoordAttribute, .colorAttribute, .attribute:
+                    case .vertexIndex, .instanceIndex, .positionAttribute, .texcoordAttribute, .colorAttribute:
                         throw PySpirvError("`\(param.name)` is a vertex input, not available in `\(interface.fragmentEntryPoint)`", line: fragmentLine)
                     default:
                         args.append(e.load(try self.glUniform(param.name, input.type, line: fragmentLine), type: input.type).id)

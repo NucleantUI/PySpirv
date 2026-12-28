@@ -32,9 +32,8 @@ def main(color: float4, uv: float2):
 ## Fragment-only builtins
 
 `dfdx` / `dfdy` / `fwidth` (and their `…Fine` / `…Coarse` forms) and
-`discard()` exist only here. A compute stage
-has no derivatives, as in GLSL, and the [graphics](graphics.md) target's
-fragment stage does not offer them yet.
+`discard()` exist here and in the [graphics](graphics.md) target's fragment
+stage. A compute stage has no derivatives, as in GLSL.
 
 This target has no textures: named [textures](compute.md#textures) are a
 compute and graphics feature.

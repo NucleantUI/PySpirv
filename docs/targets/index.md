@@ -8,11 +8,12 @@ differs: which execution model, which inputs, and where they are bound.
 |---|---|---|---|
 | [Fragment](fragment.md) | `.fragment(FragmentInterface)`, default `.nucleant` | one fragment stage over a fullscreen quad, push constants | NucleantVulkan's `NucleantShader` |
 | [Compute](compute.md) | `.computeImage(ComputeImageInterface)`, `.nucleantUI` | one compute invocation per pixel writing a storage image, a `Uniforms` block, optional content sampler and argument buffer | NucleantVulkan's `OGLShaderNode`, as NucleantUI's `Shader` / `.shader(_:)` drive it |
-| [Graphics](graphics.md) | `.graphics(GraphicsInterface)`, `.nucleantUIGraphics` | a vertex and a fragment stage in one module, no vertex buffers | NucleantVulkan's `VertFragShaderNode`, as NucleantUI's `VertexShader` drives it |
+| [Graphics](graphics.md) | `.graphics(GraphicsInterface)`, `.nucleantUIGraphics` | a vertex and a fragment stage in one module, [vertex attributes](graphics.md#vertex-attributes) from the host's vertex buffers | NucleantVulkan's `VertFragShaderNode`, as NucleantUI's `VertexShader` drives it |
 
 `main` (or `vertex` / `fragment` for graphics) takes what it needs by
 parameter name. Names not in the target's table are an error that lists what
-is available.
+is available, except in a graphics target's `vertex`, where they are
+[vertex attributes](graphics.md#vertex-attributes).
 
 ## Entry point inputs
 
@@ -26,6 +27,7 @@ is available.
 | `color` | `float4` | vertex colour, forwarded by a bare `return` | — | — |
 | `front_facing` | `bool` | `gl_FrontFacing` | — | fragment stage |
 | `vertex_index` `instance_index` | `int` | — | — | vertex stage |
+| *any other name* | `float` `int` `uint`, and vectors of them | — | — | vertex stage: a [vertex attribute](graphics.md#vertex-attributes) |
 | *ShaderArgument name* | `float` … `float4`, `FloatArray`, `Float2Array` … `Float4Array` | — | argument buffer | both stages |
 | *texture name* | `Texture` | — | sampled image, binding 4 and up ([Textures](compute.md#textures)) | both stages |
 

@@ -231,7 +231,7 @@ struct GraphicsTargetTests {
         compileError("def vertex() -> float4:\n    return float4(0.0)\n" + fragment, contains: "class whose first field is the `float4` position", line: 1)
         compileError("class V:\n    uv: float2\n    position: float4\n\ndef vertex() -> V:\n    return V(float2(0.0), float4(0.0))\n" + fragment, contains: "must be a `float4`, not `float2`")
         compileError("class V:\n    position: float4\n    seed: float\n\ndef vertex() -> V:\n    return V(float4(0.0), 1.0)\n" + fragment, contains: "varying `seed` clashes", arguments: [("seed", .float)])
-        compileError("class V:\n    position: float4\n\ndef vertex(uv: float2) -> V:\n    return V(float4(uv, 0.0, 1.0))\n" + fragment, contains: "not a shader input; available:")
+        compileError("class V:\n    position: float4\n\ndef vertex(on: bool) -> V:\n    return V(float4(0.0))\n" + fragment, contains: "not a shader input; available:")
         compileError("class V:\n    position: float4\n\ndef vertex() -> V:\n    return V(float4(0.0))\n\ndef fragment(vertex_index: int) -> float4:\n    return float4(1.0)\n", contains: "not a shader input")
         compileError("class V:\n    position: float4\n    x: float = 1.0\n\ndef vertex() -> V:\n    return V(float4(0.0), 1.0)\n" + fragment, contains: "cannot have a default value", line: 3)
         compileError("class V:\n    position: float4\n    def f(self):\n        pass\n\ndef vertex() -> V:\n    return V(float4(0.0))\n" + fragment, contains: "methods are not supported")

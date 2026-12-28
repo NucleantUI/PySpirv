@@ -13,13 +13,13 @@
 //      def vertex(vertex_index: int, instance_index: int) -> Varyings: ...
 //      def fragment(uv: float2, time: float) -> float4: ...
 //
-//  There are no vertex buffers: the vertex stage is driven by
-//  `vertex_index` / `instance_index` and reads what it needs from the same
-//  `Uniforms` block and argument buffer the compute target uses, so the host
-//  pipeline is the compute one with a graphics pipeline in place of the
-//  dispatch. Shader space stays y-up as in the compute target — the wrapper
-//  flips the position into Vulkan's y-down clip space, and `frag_coord` /
-//  `uv` are flipped back.
+//  The vertex stage reads the host's vertex buffers through its attributes,
+//  the parameters that are nothing else (`ShaderVertexAttribute`); one that
+//  has none is driven by `vertex_index` / `instance_index` alone. Everything
+//  else comes from the same `Uniforms` block and argument buffer the compute
+//  target uses. Shader space stays y-up as in the compute target — the
+//  wrapper flips the position into Vulkan's y-down clip space, and
+//  `frag_coord` / `uv` are flipped back.
 //
 
 public struct GraphicsInterface: Sendable {
@@ -31,19 +31,15 @@ public struct GraphicsInterface: Sendable {
         case vertexIndex
         /// `int` — `gl_InstanceIndex`.
         case instanceIndex
-        /// `float2`, `float3` or `float4` (`size` floats) — the vertex's
-        /// position attribute. OpenGL ES 2 only: its graphics target takes
-        /// `position`, `texcoord` and `color` from the attributes
-        /// `GLES2Options` names, and its `attributes` by their own names.
-        /// The SPIR-V target has no vertex buffers.
+        /// `float2`, `float3` or `float4` (`size` floats) — the attribute
+        /// OpenGL ES 2 output reads `position` from, under the name
+        /// `GLES2Options` gives. In SPIR-V `position`, `texcoord` and `color`
+        /// are `vertexAttributes` like any other.
         case positionAttribute(size: Int)
         /// `float2` — the vertex's texture coordinate attribute (OpenGL ES 2).
         case texcoordAttribute
         /// `float4` — the vertex's color attribute (OpenGL ES 2).
         case colorAttribute
-        /// One of `GLES2Options.attributes`, read from the attribute of the
-        /// parameter's own name (OpenGL ES 2).
-        case attribute(ShaderType)
 
         // Fragment stage only.
         /// `float2` in [0, 1], y-up.
@@ -74,7 +70,6 @@ public struct GraphicsInterface: Sendable {
             case .uv, .fragCoord, .resolution, .mouse, .mouseClick, .texcoordAttribute: return .float(2)
             case .positionAttribute(let size): return .float(size)
             case .colorAttribute: return .float(4)
-            case .attribute(let type): return type
             case .pixel: return .int(2)
             case .time, .timeDelta: return .float
             case .frame, .vertexIndex, .instanceIndex: return .int
@@ -91,7 +86,7 @@ public struct GraphicsInterface: Sendable {
 
         var inFragment: Bool {
             switch self {
-            case .vertexIndex, .instanceIndex, .positionAttribute, .texcoordAttribute, .colorAttribute, .attribute: return false
+            case .vertexIndex, .instanceIndex, .positionAttribute, .texcoordAttribute, .colorAttribute: return false
             default: return true
             }
         }
@@ -131,6 +126,11 @@ public struct GraphicsInterface: Sendable {
     /// Where the first texture taken from the `Texture` parameters is bound;
     /// the others follow it, in the order the parameters are declared.
     public var firstTextureBinding: Int
+    /// What the vertex stage reads from the host's vertex buffers. Empty, they
+    /// are taken from the parameters of the vertex stage that are nothing
+    /// else, at locations 0, 1, 2… in the order it declares them; listed, for
+    /// a host with fixed locations, they are these and no others.
+    public var vertexAttributes: [ShaderVertexAttribute]
     /// Parameter name -> source. Names that are also arguments, or varyings, are an error.
     public var inputs: [String: Input]
 
@@ -147,6 +147,7 @@ public struct GraphicsInterface: Sendable {
         textures: [ShaderTexture] = [],
         texturesAreTopDown: Bool = false,
         firstTextureBinding: Int = 4,
+        vertexAttributes: [ShaderVertexAttribute] = [],
         inputs: [String: Input] = GraphicsInterface.defaultInputs
     ) {
         self.vertexEntryPoint = vertexEntryPoint
@@ -161,6 +162,7 @@ public struct GraphicsInterface: Sendable {
         self.textures = textures
         self.texturesAreTopDown = texturesAreTopDown
         self.firstTextureBinding = firstTextureBinding
+        self.vertexAttributes = vertexAttributes
         self.inputs = inputs
     }
 
@@ -217,5 +219,6 @@ public struct GraphicsInterface: Sendable {
     func parameterNames(vertex: Bool) -> [String] {
         inputs.filter { vertex ? $0.value.inVertex : $0.value.inFragment }.keys.sorted()
             + arguments.map(\.name) + textures.map(\.name)
+            + (vertex ? vertexAttributes.map(\.name) : [])
     }
 }

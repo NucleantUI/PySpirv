@@ -50,8 +50,10 @@ void main(void) {
 - **A graphics target's vertices** come from attributes: `vertex` may take
   `position` (a `float2`, or as many floats as `position-size` says),
   `texcoord: float2` and `color: float4`, read from `position-attribute`,
-  `texcoord-attribute` and `color-attribute`, and each of `attributes` by its
-  own name, beside uniforms and shader arguments. `vertex_index` and `instance_index` have no
+  `texcoord-attribute` and `color-attribute`, beside uniforms and shader
+  arguments. Any other parameter is an attribute of its own name, as in
+  [SPIR-V](../targets/graphics.md#vertex-attributes), if it is a float or a
+  vector of them; `attributes`, when set, says which there are. `vertex_index` and `instance_index` have no
   OpenGL ES 2 counterpart. A vertex stage that takes no attribute computes
   the same position for every vertex.
 - **The app sets the uniforms.** `resolution` is the quad's size in pixels.
@@ -88,7 +90,7 @@ property of `GLES2Options` in Swift:
 | `uv-top-down` | `--uv-top-down` | `false` | the texture coordinates run top-down: the generated vertex stage passes on `(x, 1 - y)`, so `uv`, and `frag_coord` and `pixel` from it, run up. A graphics target's `texcoord` is the attribute as it is |
 | `position-attribute` | `--position-attribute` | `a_position` | the position attribute; a graphics target's `position` |
 | `position-size` | `--position-size` | `2` | the floats the position attribute holds, 2, 3 or 4; the generated vertex stage fills in `z = 0`, `w = 1` |
-| `attributes` | `--attribute name:kind`, repeated | none | more attributes a graphics target's `vertex` takes, each a parameter of its own name: `["normal:float3", "size:float"]`, kinds `float` to `float4` |
+| `attributes` | `--attribute name:kind`, repeated | none | the attributes a graphics target's `vertex` may take besides those three, and no others, each a parameter of its own name: `["normal:float3", "size:float"]`, kinds `float` to `float4`; none: whatever it declares |
 | `texcoord-attribute` | `--texcoord-attribute` | `a_texcoord` | the `vec2` texture coordinate attribute, passed on as `uv`; a graphics target's `texcoord` |
 | `color-attribute` | `--color-attribute` | `a_color` | the `vec4` color attribute, passed on as `color`; a graphics target's `color` |
 | `color-uniform` | `--color-uniform` | none | a `vec4` uniform the color is instead |
@@ -174,6 +176,7 @@ rules these out. Each one is an error at its line:
 | `isnan`, `isinf`, `modf`, `frexp`, `ldexp`, packing, bit functions | not in GLSL ES 1.00 |
 | fine and coarse derivatives | only `dFdx`, `dFdy`, `fwidth` |
 | array arguments (`FloatArray`), class and list inputs | uniforms have a fixed size, and there are no storage buffers |
+| `int` and `uint` vertex attributes | attributes are floats |
 | `vertex_index`, `instance_index` | no `gl_VertexID`, no instancing: take the vertex attributes, `position`, `texcoord`, `color` |
 | integer or bool varyings | only floats are interpolated |
 | a function returning a list, a class or tuple holding one | arrays cannot be returned, nor structs holding them assigned |

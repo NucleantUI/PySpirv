@@ -262,7 +262,7 @@ struct GLES2Tests {
         }
     }
 
-    @Test("the vertex attributes are vertex inputs, and OpenGL ES 2 ones")
+    @Test("the vertex attributes are vertex inputs")
     func attributesOnlyInTheVertexStage() throws {
         let module = """
             class V:
@@ -275,22 +275,29 @@ struct GLES2Tests {
                 return float4(position, 0.0, 1.0)
             """
         expectESError(module, target: .graphics(.nucleantUI(arguments: [])), "is not a shader input", line: 7)
-        // The SPIR-V graphics target has no vertex buffers to read them from.
-        do {
-            _ = try PySpirv.compile("""
-                class V:
-                    position: float4
+    }
 
-                def vertex(position: float2) -> V:
-                    return V(float4(position, 0.0, 1.0))
+    @Test("the attributes of a SPIR-V vertex stage are written out too, integer ones refused")
+    func spirvAttributes() throws {
+        func module(_ type: String) -> String {
+            """
+            class V:
+                position: float4
+                shade: float
 
-                def fragment() -> float4:
-                    return float4(1.0)
-                """, target: .graphics(.nucleantUI(arguments: [])))
-            Issue.record("expected an error")
-        } catch let error as PySpirvError {
-            #expect(error.message.contains("is not a shader input"), "got: \(error)")
+            def vertex(position: float2, normal: float3, extra: \(type)) -> V:
+                return V(float4(position, 0.0, 1.0), normal.z + float(extra.x))
+
+            def fragment(shade: float) -> float4:
+                return float4(shade)
+            """
         }
+        let shader = try PySpirv.compileGLES2(module("float2"), target: .nucleantUIGraphics)
+        #expect(try glslang(shader) ?? "" == "")
+        for line in ["attribute vec2 a_position;", "attribute vec3 normal;", "attribute vec2 extra;"] {
+            #expect(shader.vertex.contains(line), "\(line)")
+        }
+        expectESError(module("uint2"), target: .nucleantUIGraphics, "vertex attribute `extra` is a `uint2`", line: 5)
     }
 
     @Test("a name an option gives must be one GLSL lets a shader declare, and its own")

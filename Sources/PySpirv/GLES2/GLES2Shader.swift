@@ -79,9 +79,9 @@ func compileGLES2(_ source: String, target: ShaderTarget, sourceFile: String?, s
             if i.inputs[name] != nil || i.arguments.contains(where: { $0.name == name }) || i.textures.contains(where: { $0.name == name }) {
                 throw PySpirvError("attribute `\(name)` clashes with an input, argument or texture of the same name")
             }
-            i.inputs[name] = .attribute(kind.type)
+            i.vertexAttributes.append(ShaderVertexAttribute(name: name, type: kind.type, location: i.vertexAttributes.count))
         }
-        target = .graphics(i)
+        target = ShaderTarget.graphics(i).inferringVertexAttributes(from: module)
     } else if let name = options.attributes.keys.sorted().first {
         throw PySpirvError("attribute `\(name)`: only a graphics target's vertex stage takes attributes")
     }
