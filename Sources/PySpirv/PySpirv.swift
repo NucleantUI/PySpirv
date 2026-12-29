@@ -116,10 +116,10 @@ func compile(_ source: String, target: ShaderTarget, sourceFile: String?, search
     return CompiledShader(spirv: words, entryPoint: target.entryPoint, classInputs: program.classInputs, textures: target.textures)
 }
 
-/// Parses PySpirv source, after `normalize`.
+/// Parses PySpirv source, after `normalize` and `SourceText`.
 func parse(_ source: String) throws -> Module {
     do {
-        return try parsePython(normalize(source))
+        return try parsePython(SourceText.prepared(normalize(source)))
     } catch let error as PySpirvError {
         throw error
     } catch {
@@ -130,7 +130,9 @@ func parse(_ source: String) throws -> Module {
 /// Strips the indentation shared by every non-blank line (source embedded in a
 /// Swift multi-line string literal is indented as a block) and makes sure the
 /// text ends in a newline, which the parser wants after the last statement.
+/// Lines end in a newline alone: the parser counts a `\r\n` as two.
 func normalize(_ source: String) -> String {
+    let source = source.replacingOccurrences(of: "\r\n", with: "\n")
     let lines = source.split(separator: "\n", omittingEmptySubsequences: false)
     let indents = lines
         .filter { !$0.allSatisfy(\.isWhitespace) }

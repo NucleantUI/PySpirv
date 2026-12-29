@@ -152,6 +152,14 @@ def test_editable_writes_the_shaders_into_the_tree(project, tmp_path):
         assert wheel.read("glow_app/shaders/glow.frag").decode() != "stale"
 
 
+def test_integers_above_what_an_int_holds_in_webassembly():
+    """`Int` is 32 bits wide there; the literals of a hash are not 0 for that."""
+    source = "def main(uv: float2) -> float4:\n    h = uint(uv.x) * 2654435761\n    return float4(float(h ^ uint(0x9E3779B9)))\n"
+    spirv, _ = _compiler.Compiler().compile(source, "target=fragment format=spirv", {})
+    for value in (2654435761, 0x9E3779B9):
+        assert value.to_bytes(4, "little") in spirv
+
+
 def test_sdist_carries_sources_not_shader_outputs(project, tmp_path):
     out = tmp_path / "dist"
     out.mkdir()

@@ -437,14 +437,16 @@ final class FunctionEmitter {
     }
 
     func constantIndex(_ e: Expression) -> Int? {
+        constantInteger(e).flatMap(Int.init(exactly:))
+    }
+
+    private func constantInteger(_ e: Expression) -> Int64? {
         switch e {
-        case .constant(let c):
-            if case .int(let v) = c.value { return v }
         case .unaryOp(let u):
-            if u.op == .uSub, let v = constantIndex(u.operand) { return -v }
-        default: break
+            return u.op == .uSub ? constantInteger(u.operand).map { -$0 } : nil
+        default:
+            return e.integerLiteral
         }
-        return nil
     }
 
     // MARK: Statements
@@ -730,7 +732,7 @@ final class FunctionEmitter {
         var defaultArm: (label: SpirvId, body: [Statement])?
         var arms: [(label: SpirvId, body: [Statement])] = []
         var targets: [UInt32] = []
-        var seen: Swift.Set<Int> = []
+        var seen: Swift.Set<Int64> = []
         for c in m.cases {
             let line = caseLine(c) ?? m.lineno
             if defaultArm != nil {
@@ -746,7 +748,7 @@ final class FunctionEmitter {
             // Python tries the cases in order, so a value repeated later never reaches that case.
             let fresh = literals.filter { seen.insert($0).inserted }
             guard !fresh.isEmpty else { continue }
-            if let bad = fresh.first(where: { !range.contains(Int64($0)) }) {
+            if let bad = fresh.first(where: { !range.contains($0) }) {
                 throw PySpirvError("case \(bad) is out of range for a `\(selector.type)` subject", line: line)
             }
             let label = builder.allocate()
@@ -800,14 +802,14 @@ final class FunctionEmitter {
 
     /// The values a case pattern matches, or nil for `_`. PySwiftAST reads a pattern as an
     /// expression, so `1 | 2` arrives as a bitwise or.
-    private func caseLiterals(_ pattern: Pattern, line: Int) throws -> [Int]? {
+    private func caseLiterals(_ pattern: Pattern, line: Int) throws -> [Int64]? {
         switch pattern {
         case .matchAs(let a) where a.pattern == nil && (a.name == nil || a.name == "_"):
             return nil
         case .matchValue(let v):
             return try caseLiterals(v.value, line: line)
         case .matchOr(let o):
-            return try o.patterns.flatMap { p -> [Int] in
+            return try o.patterns.flatMap { p -> [Int64] in
                 guard let values = try caseLiterals(p, line: line) else {
                     throw PySpirvError("`_` cannot be one of the alternatives in a case; make it a `case _:` of its own", line: line)
                 }
@@ -818,8 +820,8 @@ final class FunctionEmitter {
         }
     }
 
-    private func caseLiterals(_ e: Expression, line: Int) throws -> [Int] {
-        if let k = constantIndex(e) { return [k] }
+    private func caseLiterals(_ e: Expression, line: Int) throws -> [Int64] {
+        if let k = constantInteger(e) { return [k] }
         switch e {
         case .binOp(let b) where b.op == .bitOr:
             return try caseLiterals(b.left, line: line) + caseLiterals(b.right, line: line)
@@ -974,15 +976,7 @@ final class FunctionEmitter {
 
     private func constantInt(_ expr: Expression?) -> Int? {
         guard let expr else { return 1 }
-        switch expr {
-        case .constant(let c):
-            if case .int(let v) = c.value { return v }
-        case .unaryOp(let u):
-            if u.op == .uSub, let v = constantInt(u.operand) { return -v }
-        default:
-            break
-        }
-        return nil
+        return constantIndex(expr)
     }
 
     /// Evaluates an expression used as a branch condition; must be a scalar bool.
