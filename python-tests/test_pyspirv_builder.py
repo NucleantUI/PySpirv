@@ -415,6 +415,10 @@ def test_both_configurations_at_once_is_an_error(tmp_path):
 
 
 def test_compile_errors_carry_their_line_and_module():
-    assert _compiler.CompileError.parse("line 4: bad") == _compiler.CompileError("bad", 4, None)
-    assert _compiler.CompileError.parse("noise.py, line 3: worse") == _compiler.CompileError("worse", 3, "noise.py")
-    assert _compiler.CompileError.parse("no line") == _compiler.CompileError("no line")
+    def parsed(text: str) -> tuple:
+        error = _compiler.CompileError.parse(text)
+        return error.message, error.line, error.file
+
+    assert parsed("line 4: bad") == ("bad", 4, None)
+    assert parsed("noise.py, line 3: worse") == ("worse", 3, "noise.py")
+    assert parsed("no line") == ("no line", None, None)

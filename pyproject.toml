@@ -6,6 +6,10 @@ readme = "README.md"
 requires-python = ">=3.13"
 license = { text = "MIT" }
 
+[project.optional-dependencies]
+# What pyspirv_builder's compile() runs the compiler on; a build asks for it itself.
+compiler = ["wasmtime>=25"]
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

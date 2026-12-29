@@ -58,6 +58,11 @@ A package is a folder with an `__init__.py`; what its `__init__.py` imports
 it re-exports (`from .fbm import fbm` there makes `from noise import fbm`
 work). Modules may import each other in a circle.
 
+A package's `__init__.py` is read when the shader takes something from the
+package itself: `from noise import fbm`. A package that is only on the way to a
+module, `mylib` in `from mylib.shaders import tint`, is not read, so its
+`__init__.py` can be ordinary Python.
+
 Names follow Python's scoping: a function's parameters and the names it
 assigns are its own, so a local `hash` does not reach a module's `hash`, and
 the shader's own definitions win over names a `*` brings in. A name two `*`
@@ -118,6 +123,27 @@ from .fbm import fbm
 from .value import value_noise
 
 __all__ = ["fbm", "value_noise"]
+```
+
+The declared package can also be one inside an ordinary Python package, for a
+library that has code of its own beside its shader modules. PySpirv begins at
+what the entry point names:
+
+```text
+mylib/__init__.py             import os, from .scene import Scene
+mylib/scene.py
+mylib/shaders/__init__.py     from .shade import tint
+mylib/shaders/shade.py
+```
+
+```toml title="pyproject.toml"
+[project.entry-points."pyspirv.modules"]
+mylib = "mylib.shaders"
+```
+
+```py
+from pyspirv import *
+from mylib.shaders import tint
 ```
 
 A shader project lists its libraries as dependencies and `uv sync` installs

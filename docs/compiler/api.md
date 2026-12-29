@@ -25,6 +25,7 @@ public struct CompiledShader: Sendable {
     let vertexEntryPoint: String?  // the vertex stage's, for .graphics
     let vertexAttributes: [ShaderVertexAttribute]  // what it reads from the vertex buffers, by location
     let classInputs: [ShaderClassInput]  // the buffers its class parameters are read from, and their bindings
+    let textures: [ShaderTexture]  // the images its `Texture` parameters sample, and their bindings
     var bytes: Data                // the same words as bytes, e.g. for a .spv file
 }
 ```

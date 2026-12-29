@@ -32,7 +32,8 @@
 //  the fragment stage's UTF-8 text, the vertex stage's readable through
 //  pyspirv_vertex_stage; with single-file=1 it is the one file holding both.
 //  The entry point names are readable through pyspirv_entry_point /
-//  pyspirv_vertex_entry_point.
+//  pyspirv_vertex_entry_point, and what a SPIR-V module reads (its vertex
+//  attributes, class inputs and textures) as JSON through pyspirv_interface.
 //  On failure it is the error text.
 //
 //  pyspirv_decompile goes the other way: SPIR-V bytes in, PySpirv source
@@ -54,6 +55,7 @@ private nonisolated(unsafe) var resultCount: Int32 = 0
 private nonisolated(unsafe) var entryPointBytes: [UInt8] = []
 private nonisolated(unsafe) var vertexEntryPointBytes: [UInt8] = []
 private nonisolated(unsafe) var vertexStageBytes: [UInt8] = []
+private nonisolated(unsafe) var interfaceBytes: [UInt8] = []
 private nonisolated(unsafe) var decompileWarningBytes: [UInt8] = []
 /// The modules `pyspirv_compile` can import, by dotted name.
 private nonisolated(unsafe) var moduleSources: [String: String] = [:]
@@ -210,6 +212,7 @@ public func pyspirv_compile(
         let source = string(from: sourcePointer, length: sourceLength)
         let (shaderTarget, format, file, gles2, singleFile) = try target(from: string(from: optionsPointer, length: optionsLength))
         vertexStageBytes = []
+        interfaceBytes = []
         if format == "gles2" {
             let shader = try PySpirv.compileGLES2(source, target: shaderTarget, sourceFile: file, modules: moduleSources, options: gles2)
             entryPointBytes = Array("main".utf8)
@@ -225,11 +228,13 @@ public func pyspirv_compile(
         let shader = try PySpirv.compile(source, target: shaderTarget, sourceFile: file, modules: moduleSources)
         entryPointBytes = Array(shader.entryPoint.utf8)
         vertexEntryPointBytes = Array((shader.vertexEntryPoint ?? "").utf8)
+        interfaceBytes = Array(interface(of: shader).utf8)
         storeResult(shader.spirv.withUnsafeBytes { Array($0) })
         return 0
     } catch {
         entryPointBytes = []
         vertexEntryPointBytes = []
+        interfaceBytes = []
         storeResult(Array("\(error)".utf8))
         return 1
     }
@@ -266,6 +271,32 @@ public func pyspirv_entry_point(_ pointer: UnsafeMutableRawPointer?, _ capacity:
 @_cdecl("pyspirv_vertex_entry_point")
 public func pyspirv_vertex_entry_point(_ pointer: UnsafeMutableRawPointer?, _ capacity: Int32) -> Int32 {
     copyOut(vertexEntryPointBytes, to: pointer, capacity: capacity)
+}
+
+/// What the host binds for `shader`, as JSON. Every string in it is a name
+/// or a type, with nothing to escape.
+private func interface(of shader: CompiledShader) -> String {
+    let attributes = shader.vertexAttributes.map {
+        "{\"name\":\"\($0.name)\",\"type\":\"\($0.type)\",\"location\":\($0.location)}"
+    }
+    let inputs = shader.classInputs.map {
+        "{\"class_name\":\"\($0.className)\",\"is_list\":\($0.isList),\"binding\":\($0.binding)}"
+    }
+    let textures = shader.textures.map {
+        "{\"name\":\"\($0.name)\",\"binding\":\($0.binding)}"
+    }
+    return "{\"vertex_attributes\":[\(attributes.joined(separator: ","))],"
+        + "\"class_inputs\":[\(inputs.joined(separator: ","))],"
+        + "\"textures\":[\(textures.joined(separator: ","))]}"
+}
+
+/// What the last successful SPIR-V compile reads, as JSON — `vertex_attributes`,
+/// `class_inputs` and `textures`, each a list of objects — copied into
+/// `pointer` (at most `capacity` bytes); returns its whole length, 0 for gles2.
+@_expose(wasm, "pyspirv_interface")
+@_cdecl("pyspirv_interface")
+public func pyspirv_interface(_ pointer: UnsafeMutableRawPointer?, _ capacity: Int32) -> Int32 {
+    copyOut(interfaceBytes, to: pointer, capacity: capacity)
 }
 
 /// The vertex stage of the last successful `format=gles2` compile without

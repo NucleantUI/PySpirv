@@ -27,13 +27,17 @@ public struct CompiledShader: Sendable {
     /// The buffers the entry points read their class parameters from, each at
     /// its own binding, in the order they are declared.
     public let classInputs: [ShaderClassInput]
+    /// The images the entry points take as `Texture` parameters, each at its
+    /// own binding, in binding order.
+    public let textures: [ShaderTexture]
 
-    init(spirv: [UInt32], entryPoint: String, vertexEntryPoint: String? = nil, vertexAttributes: [ShaderVertexAttribute] = [], classInputs: [ShaderClassInput] = []) {
+    init(spirv: [UInt32], entryPoint: String, vertexEntryPoint: String? = nil, vertexAttributes: [ShaderVertexAttribute] = [], classInputs: [ShaderClassInput] = [], textures: [ShaderTexture] = []) {
         self.spirv = spirv
         self.entryPoint = entryPoint
         self.vertexEntryPoint = vertexEntryPoint
         self.vertexAttributes = vertexAttributes
         self.classInputs = classInputs
+        self.textures = textures
     }
 
     /// The same words as raw bytes, e.g. for writing a `.spv` file.
@@ -106,10 +110,10 @@ func compile(_ source: String, target: ShaderTarget, sourceFile: String?, search
         return CompiledShader(
             spirv: words, entryPoint: i.fragmentStageName, vertexEntryPoint: i.vertexStageName,
             vertexAttributes: i.vertexAttributes.filter { taken.contains($0.name) }.sorted { $0.location < $1.location },
-            classInputs: program.classInputs
+            classInputs: program.classInputs, textures: target.textures
         )
     }
-    return CompiledShader(spirv: words, entryPoint: target.entryPoint, classInputs: program.classInputs)
+    return CompiledShader(spirv: words, entryPoint: target.entryPoint, classInputs: program.classInputs, textures: target.textures)
 }
 
 /// Parses PySpirv source, after `normalize`.

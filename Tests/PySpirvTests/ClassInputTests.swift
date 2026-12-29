@@ -255,6 +255,8 @@ struct ClassInputTests {
         #expect(shader.classInputs.map(\.className) == ["Placement", "Look"])
         #expect(shader.classInputs.map(\.binding) == [3, 6])
         #expect(shader.classInputs.map(\.isList) == [false, false])
+        #expect(shader.textures.map(\.name) == ["albedo", "detail"])
+        #expect(shader.textures.map(\.binding) == [4, 5])
     }
 
     @Test("one class is one buffer, whatever its parameters are called and however many inputs there are")

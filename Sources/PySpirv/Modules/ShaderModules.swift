@@ -33,7 +33,9 @@ struct ShaderModules: Sendable {
     }
 
     /// Module sources by dotted name (`"noise"`, `"shaderlib.noise"`); a
-    /// package's own source is its `__init__.py`. Looked up before `paths`.
+    /// package's own source is its `__init__.py`, under the package's name
+    /// or as `"shaderlib.__init__"`, which says it is one even when no other
+    /// module of it is handed over. Looked up before `paths`.
     var sources: [String: String]
     var paths: [SearchPath]
 
@@ -167,7 +169,7 @@ struct ShaderModules: Sendable {
 
     func locate(_ name: String) -> Lookup {
         let parts = name.split(separator: ".").map(String.init)
-        if let source = sources[name] {
+        if let source = sources[name] ?? sources[name + ".__init__"] {
             let isPackage = sources.keys.contains { $0.hasPrefix(name + ".") }
             let file = parts.joined(separator: "/") + (isPackage ? "/__init__.py" : ".py")
             return .found(Located(source: source, file: file, isPackage: isPackage))

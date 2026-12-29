@@ -370,6 +370,21 @@ target = "compute"
 format = "gles2"
 ```
 
+The same package compiles one shader to SPIR-V, from Python or a command line,
+with `pyspirv[compiler]` installed. See
+[Compiling from Python](https://nucleantui.github.io/PySpirv/compiler/python/).
+
+```python
+import pyspirv_builder
+
+shader = pyspirv_builder.compile("look.py", target="graphics")
+shader.spirv, shader.vertex_attributes, shader.textures, shader.class_inputs
+```
+
+```sh
+python -m pyspirv_builder look.py -o look.spv --target graphics
+```
+
 Settings several shaders share go once in `[tool.pyspirv.globals]`; each
 section starts from it and overrides what it sets itself.
 
@@ -428,8 +443,8 @@ uv run mkdocs serve
 
 ```sh
 swift test                          # every example through spirv-val; ShaderToy GLSL through glslang and back
-uv run scripts/build_wasm.py --only swift   # src/pyspirv_builder/pyspirv.wasm, for the build backend
-uv run --group test pytest python-tests     # the build backend
+uv run scripts/build_wasm.py --only swift   # src/pyspirv_builder/pyspirv.wasm, for the Python side
+uv run --group test pytest python-tests     # the build backend, compiling from Python
 ./scripts/validate_examples.sh
 ```
 

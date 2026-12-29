@@ -99,7 +99,7 @@ need another backend.
 
 A shader imports what `pyspirvc` would find:
 
-1. the `.py` files beside it and below its folder;
+1. the modules in its folder;
 2. the packages installed in `site-packages`, or else in the nearest
    `.venv` above the shader, that declare a
    [`pyspirv.modules`](../language/modules.md) entry point;
@@ -140,6 +140,9 @@ src/myapp/shaders/glow.py:2: error: OpenGL ES 2 has no bitwise operators (`&`)
     k = int(uv.x * 8.0) & 3
   in [glow] of pyproject.toml [tool.pyspirv], target = "compute", format = "gles2"
 ```
+
+A project with a build backend of its own, for its C extensions for instance,
+can call the compiler itself: see [Compiling from Python](python.md).
 
 ## How it runs
 
