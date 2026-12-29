@@ -213,6 +213,10 @@ extension ShaderCompiler {
             let v = try glOutput("v_" + name, type, location: k, line: vertexLine)
             outputs.append(v)
         }
+        var pointSize: SpirvId?
+        if varyings.contains(where: { $0.0 == ShaderProgram.pointSizeField }) {
+            pointSize = try glBuiltIn(.pointSize, "gl_PointSize", .float, .output, line: vertexLine)
+        }
         try glEntryPoint(.vertex, def: vertexLine, file: program.origin(of: interface.vertexEntryPoint)) { e in
             func attribute(_ name: String, _ type: ShaderType, location: Int) throws -> Value {
                 let v = try self.glInput(name, type, location: location, line: vertexLine)
@@ -237,7 +241,7 @@ extension ShaderCompiler {
                     case .instanceIndex:
                         let v = try self.glBuiltIn(.instanceIndex, "gl_InstanceIndex", .int, .input, line: vertexLine)
                         args.append(e.load(v, type: .int).id)
-                    case .uv, .fragCoord, .pixel, .frontFacing:
+                    case .uv, .fragCoord, .pixel, .frontFacing, .pointCoord:
                         throw PySpirvError("`\(param.name)` is a fragment input, not available in `\(interface.vertexEntryPoint)`", line: vertexLine)
                     default:
                         args.append(e.load(try self.glUniform(param.name, input.type, line: vertexLine), type: input.type).id)
@@ -259,9 +263,10 @@ extension ShaderCompiler {
                 clip = e.emit(.opMatrixTimesVector, type: .float(4), [combined.id, clip.id])
             }
             e.store(position, clip.id)
-            for (k, (_, type)) in varyings.enumerated() {
+            for (k, (name, type)) in varyings.enumerated() {
                 let field = e.emit(.opCompositeExtract, type: type, [result.id, UInt32(k + 1)])
                 e.store(outputs[k], field.id)
+                if let pointSize, name == ShaderProgram.pointSizeField { e.store(pointSize, field.id) }
             }
         }
 
@@ -311,6 +316,9 @@ extension ShaderCompiler {
                     case .frontFacing:
                         let v = try self.glBuiltIn(.frontFacing, "gl_FrontFacing", .bool, .input, line: fragmentLine)
                         args.append(e.load(v, type: .bool).id)
+                    case .pointCoord:
+                        let v = try self.glBuiltIn(.pointCoord, "gl_PointCoord", .float(2), .input, line: fragmentLine)
+                        args.append(self.pointCoord(v, e).id)
                     case .resolution:
                         args.append(try readResolution().id)
                     case .vertexIndex, .instanceIndex, .positionAttribute, .texcoordAttribute, .colorAttribute:
@@ -327,7 +335,7 @@ extension ShaderCompiler {
                 }
             }
             let result = e.emit(.opFunctionCall, type: fragment.returnType, [fragment.id] + args)
-            e.store(color, result.id)
+            self.storeFragment(result, color: color, depth: nil, e)
         }
     }
 }

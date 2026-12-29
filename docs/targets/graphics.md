@@ -39,8 +39,8 @@ def fragment(local: float2, seed: float, time: float) -> float4:
 
 The vertex stage has `vertex_index`, `instance_index` and its
 [vertex attributes](#vertex-attributes) besides the uniforms and the
-arguments; the fragment stage has `uv`, `frag_coord`, `pixel` and
-`front_facing` besides those. A varying may shadow a built-in input (`uv` for
+arguments; the fragment stage has `uv`, `frag_coord`, `pixel`,
+`front_facing` and `point_coord` besides those. A varying may shadow a built-in input (`uv` for
 a quad's own coordinate is common), but not an argument.
 
 | parameter | vertex | fragment |
@@ -51,7 +51,7 @@ a quad's own coordinate is common), but not an argument.
 | *arguments* | ✓ | ✓ |
 | *textures* (`Texture`) | ✓ | ✓ |
 | [class inputs](compute.md#a-class-as-input) and [list inputs](compute.md#a-list-of-a-class-as-input), [one or several](compute.md#several-class-inputs) | ✓ | ✓ |
-| `uv` `frag_coord` `pixel` `front_facing` | | ✓ |
+| `uv` `frag_coord` `pixel` `front_facing` [`point_coord`](#points) | | ✓ |
 | varyings, by name — or the vertex stage's class, whole | | ✓ |
 
 Bindings match the compute target: `Uniforms` at set 0 binding 1, the
@@ -139,6 +139,81 @@ interface.vertexAttributes = [
 ]
 let shader = try PySpirv.compile(source, target: .graphics(interface))
 ```
+
+## Writing the depth
+
+A fragment has the depth of its triangle. To give it another, `fragment`
+returns a `class`: the pixel color first, then `depth`:
+
+```py
+class Placement:
+    view_projection: float4x4
+
+class Seen:
+    position: float4
+    uv: float2
+    world: float3
+
+class Painted:
+    color: float4
+    depth: float
+
+def vertex(position: float3, texcoord: float2, placement: Placement) -> Seen:
+    return Seen(placement.view_projection * float4(position, 1.0), uv=texcoord, world=position)
+
+def fragment(s: Seen, height: Texture, placement: Placement) -> Painted:
+    under = s.world - float3(0.0, 0.0, height(s.uv).x * 0.1)
+    clip = placement.view_projection * float4(under, 1.0)
+    return Painted(float4(s.uv, 0.0, 1.0), depth=clip.z / clip.w)
+```
+
+It is the value the depth test compares and the depth buffer keeps, Vulkan's: 0
+at the near plane, 1 at the far one. In the module it is `BuiltIn FragDepth`,
+with the execution mode `DepthReplacing`. A stage that returns a `float4` has
+neither, and the depth of its triangle is `position.z` of the vertex stage's
+class.
+
+A stage that writes its depth runs for hidden fragments too, since the GPU
+cannot know the depth before. If it only ever moves one way, say so with the
+field's name, and the GPU can drop them first:
+
+| field | the depth written is |
+|---|---|
+| `depth` | anything |
+| `depth_greater` | the triangle's or greater, as for a surface seen below its mesh |
+| `depth_less` | the triangle's or less |
+
+Writing a depth on the other side of what the name says is undefined in Vulkan.
+
+## Points
+
+Drawn as a point list, each vertex is a square of `point_size` pixels, a
+`float` field of the class `vertex` returns. In `fragment`, `point_coord` says
+where in the square a pixel is, from 0 to 1 and y-up as `uv` is:
+
+```py
+class Star:
+    position: float4
+    point_size: float
+    color: float4
+
+def vertex(position: float3, color: float4, size: float) -> Star:
+    return Star(float4(position, 1.0), point_size=size, color=color)
+
+def fragment(s: Star, point_coord: float2) -> float4:
+    if distance(point_coord, float2(0.5)) > 0.5:
+        discard()
+    return s.color
+```
+
+In the module they are `BuiltIn PointSize` and `BuiltIn PointCoord`.
+`point_size` is a varying as well, so `fragment` can read it. Vulkan leaves the
+size of a point undefined if the vertex stage gives none, and needs the
+device's `largePoints` feature for any size but 1.
+
+!!! note "Previews on this site"
+    WebGPU has no point size and no point coordinate, so a preview that uses
+    them shows the translation error instead of a picture.
 
 ## In Swift
 

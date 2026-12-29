@@ -68,7 +68,8 @@ final class ShaderCompiler {
 
         for name in program.functionOrder where !program.functions[name]!.isGeneric {
             let fn = program.functions[name]!
-            let forwards = program.entry(named: name)?.forwardsColor ?? false
+            // A color to forward is no class with a depth in it.
+            let forwards = (program.entry(named: name)?.forwardsColor ?? false) && fn.returnType == .float(4)
             let file = program.origin(of: name)
             let emitter = FunctionEmitter(
                 compiler: self,
@@ -350,13 +351,17 @@ final class ShaderCompiler {
         guard case .structure(_, let members) = vertex.returnType else { preconditionFailure() }
         let varyings = Array(members.dropFirst())
         let uniforms = uniformsBlock(set: interface.descriptorSet, binding: interface.uniformBinding)
+        func builtIn(_ b: SpirvBuiltIn, type: ShaderType, storage: SpirvStorageClass = .input, name: String, into list: inout [SpirvId]) -> SpirvId {
+            let v = builder.globalVariable(type: type, storage: storage, name: name)
+            builder.decorate(v, .builtIn, [b.rawValue])
+            list.append(v)
+            return v
+        }
 
         // MARK: Vertex
 
         var vertexInterface: [SpirvId] = []
-        let position = builder.globalVariable(type: .float(4), storage: .output, name: "gl_Position")
-        builder.decorate(position, .builtIn, [SpirvBuiltIn.position.rawValue])
-        vertexInterface.append(position)
+        let position = builtIn(.position, type: .float(4), storage: .output, name: "gl_Position", into: &vertexInterface)
 
         var outputs: [SpirvId] = []
         for (location, (name, type)) in varyings.enumerated() {
@@ -368,15 +373,13 @@ final class ShaderCompiler {
             outputs.append(v)
             vertexInterface.append(v)
         }
+        var pointSize: SpirvId?
+        if varyings.contains(where: { $0.0 == ShaderProgram.pointSizeField }) {
+            pointSize = builtIn(.pointSize, type: .float, storage: .output, name: "gl_PointSize", into: &vertexInterface)
+        }
 
         var vertexIndex: SpirvId?
         var instanceIndex: SpirvId?
-        func builtIn(_ b: SpirvBuiltIn, type: ShaderType, name: String, into list: inout [SpirvId]) -> SpirvId {
-            let v = builder.globalVariable(type: type, storage: .input, name: name)
-            builder.decorate(v, .builtIn, [b.rawValue])
-            list.append(v)
-            return v
-        }
         // The host's vertex buffers, one location per attribute, under its
         // Python name so a host can match them by reflection.
         var attributes: [String: SpirvId] = [:]
@@ -425,7 +428,7 @@ final class ShaderCompiler {
                     case .resolution: value = resolution
                     case .mouse: value = self.flipped(mouseInfo, 0, 1, resolution: resolution, e)
                     case .mouseClick: value = self.flipped(mouseInfo, 2, 3, resolution: resolution, e)
-                    case .uv, .fragCoord, .pixel, .frontFacing:
+                    case .uv, .fragCoord, .pixel, .frontFacing, .pointCoord:
                         throw PySpirvError("`\(param.name)` is a fragment input, not available in `\(interface.vertexEntryPoint)`", line: vertexLine)
                     case .positionAttribute, .texcoordAttribute, .colorAttribute:
                         throw PySpirvError("`\(param.name)` is an input of OpenGL ES 2 output; in SPIR-V an attribute is one of `vertexAttributes`", line: vertexLine)
@@ -452,9 +455,10 @@ final class ShaderCompiler {
             let negated = e.emit(.opFNegate, type: .float, [y.id])
             let flipped = e.emit(.opCompositeInsert, type: .float(4), [negated.id, p.id, 1])
             e.store(position, flipped.id)
-            for (i, (_, type)) in varyings.enumerated() {
+            for (i, (name, type)) in varyings.enumerated() {
                 let member = e.emit(.opCompositeExtract, type: type, [result.id, UInt32(i + 1)])
                 e.store(outputs[i], member.id)
+                if let pointSize, name == ShaderProgram.pointSizeField { e.store(pointSize, member.id) }
             }
         }
 
@@ -464,6 +468,10 @@ final class ShaderCompiler {
         let color = builder.globalVariable(type: .float(4), storage: .output, name: "fragColor")
         builder.decorate(color, .location, [0])
         fragmentInterface.append(color)
+        var depth: SpirvId?
+        if program.fragmentDepth != nil {
+            depth = builtIn(.fragDepth, type: .float, storage: .output, name: "gl_FragDepth", into: &fragmentInterface)
+        }
 
         // A fragment taking the vertex stage's class reads every varying.
         let takesVaryings = fragment.params.contains { $0.type == vertex.returnType }
@@ -481,6 +489,7 @@ final class ShaderCompiler {
         }
         var fragCoordVar: SpirvId?
         var frontFacingVar: SpirvId?
+        var pointCoordVar: SpirvId?
         if takesVaryings {
             fragCoordVar = builtIn(.fragCoord, type: .float(4), name: "gl_FragCoord", into: &fragmentInterface)
         }
@@ -492,6 +501,8 @@ final class ShaderCompiler {
                 }
             case .frontFacing where frontFacingVar == nil:
                 frontFacingVar = builtIn(.frontFacing, type: .bool, name: "gl_FrontFacing", into: &fragmentInterface)
+            case .pointCoord where pointCoordVar == nil:
+                pointCoordVar = builtIn(.pointCoord, type: .float(2), name: "gl_PointCoord", into: &fragmentInterface)
             default:
                 break
             }
@@ -501,6 +512,9 @@ final class ShaderCompiler {
         builder.name(fragmentId, interface.fragmentStageName)
         builder.addEntryPoint(model: .fragment, function: fragmentId, name: interface.fragmentStageName, interface: fragmentInterface)
         builder.addExecutionMode(function: fragmentId, mode: .originUpperLeft)
+        for mode in program.fragmentDepth?.executionModes ?? [] {
+            builder.addExecutionMode(function: fragmentId, mode: mode)
+        }
 
         let fragmentLine = fragment.def.lineno
         let fragmentWrapper = FunctionEmitter(compiler: self, name: interface.fragmentEntryPoint, returnType: .void)
@@ -531,6 +545,7 @@ final class ShaderCompiler {
                     case .fragCoord: value = fragCoord
                     case .pixel: value = try e.convert(rawCoord, to: .int(2), line: fragmentLine)
                     case .frontFacing: value = e.load(frontFacingVar!, type: .bool)
+                    case .pointCoord: value = self.pointCoord(pointCoordVar!, e)
                     case .time: value = e.swizzle(timeInfo, [0])
                     case .timeDelta: value = e.swizzle(timeInfo, [1])
                     case .frame: value = try e.convert(e.swizzle(timeInfo, [2]), to: .int, line: fragmentLine)
@@ -555,8 +570,23 @@ final class ShaderCompiler {
             }
 
             let result = e.emit(.opFunctionCall, type: fragment.returnType, [fragment.id] + args)
-            e.store(color, result.id)
+            self.storeFragment(result, color: color, depth: depth, e)
         }
+    }
+
+    /// What `fragment` returned: the color, or a class of it and perhaps the depth.
+    func storeFragment(_ result: Value, color: SpirvId, depth: SpirvId?, _ e: FunctionEmitter) {
+        guard case .structure = result.type else { return e.store(color, result.id) }
+        e.store(color, e.emit(.opCompositeExtract, type: .float(4), [result.id, 0]).id)
+        if let depth { e.store(depth, e.emit(.opCompositeExtract, type: .float, [result.id, 1]).id) }
+    }
+
+    /// Where in its point a fragment is: down from the top left as the GPU
+    /// has it, y-up in shader space like `uv`.
+    func pointCoord(_ variable: SpirvId, _ e: FunctionEmitter) -> Value {
+        let c = e.load(variable, type: .float(2))
+        let y = e.emit(.opFSub, type: .float, [builder.constant(float: 1), e.swizzle(c, [1]).id])
+        return e.emit(.opCompositeConstruct, type: .float(2), [e.swizzle(c, [0]).id, y.id])
     }
 
     // MARK: - Class input

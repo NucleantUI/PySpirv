@@ -145,9 +145,11 @@ Graphics target (`.nucleantUIGraphics`, NucleantUI's `VertexShader`):
   `mouse_click`), arguments and textures. Any other parameter, a float, int or
   uint or a vector of them, is a vertex attribute, at locations 0, 1, 2… in
   the order declared. It returns a class whose first field
-  is the `float4` position.
+  is the `float4` position; a field `point_size` is also the point's size.
 - `fragment` takes the uniforms, arguments, textures, `uv`, `frag_coord`,
-  `pixel`, `front_facing`, and the varyings by name.
+  `pixel`, `front_facing`, `point_coord`, and the varyings by name. It returns
+  the `float4` color, or a class of it and `depth`, `depth_greater` or
+  `depth_less`.
 - See [docs/targets/graphics.md](docs/targets/graphics.md).
 
 ## Not yet

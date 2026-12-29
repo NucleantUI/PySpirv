@@ -23,7 +23,8 @@ sometimes a target or interface change, and sometimes something from the host
   - Decorations: `Location`, `BuiltIn`, `Binding`, `DescriptorSet`, `Block`,
     `BufferBlock`, `ArrayStride`, `Flat`, `NonReadable`, plus `Offset` and
     `NonWritable` on block members.
-  - Built-ins: `FragCoord`, `FrontFacing`, `PointCoord`, `Position`,
+  - Built-ins: `FragCoord`, `FrontFacing`, `PointCoord`, `FragDepth` (with
+    `DepthReplacing`, `DepthGreater`, `DepthLess`), `Position`, `PointSize`,
     `VertexIndex`, `InstanceIndex`, `GlobalInvocationId`.
 - **Images:** 2D sampled images read at explicit LOD 0 (`layer(p)`, `a(uv)`),
   at a level (`a(uv, lod)`) or by gradients (`a(uv, dx, dy)`), their size
@@ -94,11 +95,6 @@ NucleantVulkan's NagaWebGPU take it without a patch:
     NucleantVulkan doesn't enable it yet.
   - Spirv2PySpirv refuses it today ("opDemoteToHelperInvocation is not
     supported"). Add the reverse mapping in the same change.
-- **Depth output** → built-in `FragDepth` plus execution mode
-  `DepthReplacing`, with `DepthGreater` / `DepthLess` as hints.
-  - `main` would return a class (colour, depth), the way the vertex stage
-    returns its varyings.
-  - Host: a depth attachment.
 - **More inputs:**
   - `sample_id` and `sample_position` (`SampleId`, `SamplePosition`; capability
     `SampleRateShading`).

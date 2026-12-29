@@ -56,6 +56,8 @@ final class ShaderProgram {
     /// The class the vertex stage returns, which the fragment stage may take
     /// whole instead of field by field.
     private(set) var varyingsStruct: ShaderType?
+    /// The depth the graphics target's fragment stage writes, if it returns one.
+    private(set) var fragmentDepth: FragmentDepth?
     /// Module-level names in the order they are declared, which is the order
     /// module variables are initialized in.
     private var declarationOrder: [String] = []
@@ -135,6 +137,9 @@ final class ShaderProgram {
             }
             guard type.isScalar || type.isVector else {
                 throw PySpirvError("varying `\(name)` must be a scalar or vector, not `\(type)`", line: vertex.lineno)
+            }
+            if name == Self.pointSizeField, type != .float {
+                throw PySpirvError("`\(name)` is the size of the point the vertex draws, in pixels, and must be a `float`, not `\(type)`", line: vertex.lineno)
             }
             fragment.parameterTypes[name] = type
             fragment.parameterNames.removeAll { $0 == name }
@@ -350,7 +355,11 @@ final class ShaderProgram {
         }
         if let entry {
             if let expected = entry.outputType {
-                if returnType != expected {
+                if case .graphics = target {
+                    if returnType != expected {
+                        fragmentDepth = try Self.fragmentDepth(of: returnType, returnedBy: def.name, line: def.lineno)
+                    }
+                } else if returnType != expected {
                     throw PySpirvError("`\(def.name)` must return `\(expected)` (the pixel color)", line: def.lineno)
                 }
             } else if case .structure = returnType {
