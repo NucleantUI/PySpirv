@@ -412,11 +412,12 @@ final class ShaderProgram {
         }
     }
 
-    /// The target's texture an entry point's parameter annotated `Texture` names.
+    /// The target's texture an entry point's parameter annotated `Texture` or
+    /// `TextureCube` names.
     private func textureParameter(_ arg: Arg, of entry: EntrySignature, line: Int) throws -> ShaderType? {
         guard let annotation = arg.annotation, let index = target.textures.firstIndex(where: { $0.name == arg.arg }),
               try resolveType(annotation, line: line).isTexture else { return nil }
-        return .texture(index: index)
+        return .texture(target.textures[index].kind, index: index)
     }
 
     /// Why a vertex stage's unknown parameter is no vertex attribute either:
@@ -494,12 +495,12 @@ final class ShaderProgram {
 
     /// A parameter type whose length (or array, or texture) comes from the
     /// argument: `list[T]`, at any depth, the array argument types
-    /// (`Float2Array`), `Texture` and `Callable`.
+    /// (`Float2Array`), `Texture`, `TextureCube` and `Callable`.
     static func isOpen(_ type: ShaderType) -> Bool {
         switch type {
         case .array(let e, let n): return n < 0 || isOpen(e)
         case .floatArray(let argument, _): return argument < 0
-        case .texture(let index): return index < 0
+        case .texture(_, let index): return index < 0
         case .callable(let to, _, _): return to == nil
         case .tuple(let members): return members.contains(where: isOpen)
         default: return false
@@ -526,7 +527,7 @@ final class ShaderProgram {
             return actual
         case (.floatArray(_, let e), .array(let a, let m)) where bind(e, to: a) != nil:
             return .array(e, m)
-        case (.texture, .texture(let index)) where index >= 0:
+        case (.texture(let d, _), .texture(let a, let index)) where d == a && index >= 0:
             return actual
         case (.tuple(let ds), .tuple(let as_)) where ds.count == as_.count:
             var bound: [ShaderType] = []
@@ -549,7 +550,7 @@ final class ShaderProgram {
 
     /// An annotation's `Texture` (bound to none) against the input's (bound to one).
     private static func isTexture(_ declared: ShaderType, _ input: ShaderType) -> Bool {
-        if case .texture = declared, case .texture = input { return true }
+        if case .texture(let a, _) = declared, case .texture(let b, _) = input { return a == b }
         return false
     }
 

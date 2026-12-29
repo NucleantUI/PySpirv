@@ -48,7 +48,7 @@ def main(argv: list[str] | None = None) -> int:
     for attribute in shader.vertex_attributes:
         print(f"  vertex attribute at location {attribute.location}: {attribute.name} {attribute.type}")
     for texture in shader.textures:
-        print(f"  texture at binding {texture.binding}: {texture.name}")
+        print(f"  texture at binding {texture.binding}: {texture.name} {texture.type}")
     for read in shader.class_inputs:
         print(f"  class input at binding {read.binding}: {f'list[{read.class_name}]' if read.is_list else read.class_name}")
     return 0

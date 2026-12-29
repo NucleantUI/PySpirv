@@ -29,7 +29,7 @@ is available, except in a graphics target's `vertex`, where they are
 | `vertex_index` `instance_index` | `int` | — | — | vertex stage |
 | *any other name* | `float` `int` `uint`, and vectors of them | — | — | vertex stage: a [vertex attribute](graphics.md#vertex-attributes) |
 | *ShaderArgument name* | `float` … `float4`, `FloatArray`, `Float2Array` … `Float4Array` | — | argument buffer | both stages |
-| *texture name* | `Texture` | — | sampled image, binding 4 and up ([Textures](compute.md#textures)) | both stages |
+| *texture name* | `Texture`, `TextureCube` | — | sampled image, binding 4 and up ([Textures](compute.md#textures)) | both stages |
 
 Shader space is y-up with `(0, 0)` bottom-left, as ShaderToy has it; the
 wrapper flips what needs flipping so `uv`, `frag_coord` and `mouse` agree

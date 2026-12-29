@@ -23,7 +23,7 @@ shader.entry_point          # "fragment_main"
 for attribute in shader.vertex_attributes:
     print(attribute.location, attribute.name, attribute.type)   # 0 position float3
 for texture in shader.textures:
-    print(texture.binding, texture.name)                        # 4 albedo
+    print(texture.binding, texture.name, texture.type)          # 4 albedo Texture
 for read in shader.class_inputs:
     print(read.binding, read.class_name, read.is_list)          # 3 scene.Placement False
 ```
@@ -49,7 +49,7 @@ one that is text. Both return a `CompiledShader`.
 | `entry_point` | the entry point's name; for the graphics target the fragment stage's |
 | `vertex_entry_point` | the vertex stage's, or `None` |
 | `vertex_attributes` | `name`, `type` (`"float3"`) and `location` of each [vertex attribute](../targets/graphics.md#vertex-attributes) |
-| `textures` | `name` and `binding` of each `Texture` parameter |
+| `textures` | `name`, `type` and `binding` of each `Texture` or `TextureCube` parameter; the `type` is which of the two, and so which view to bind |
 | `class_inputs` | `class_name`, `is_list` and `binding` of each [class input](../targets/compute.md#a-class-as-input) |
 
 The compiler is started once, by the first shader, and kept. Any thread may

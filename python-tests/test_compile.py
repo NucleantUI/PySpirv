@@ -40,8 +40,8 @@ def vertex(position: float3, joints: uint4, placement: Placement) -> Seen:
     return Seen(placement.view_projection * float4(position, float(joints.x)), position.xy)
 
 
-def fragment(s: Seen, look: Look, albedo: Texture, detail: Texture) -> float4:
-    return albedo(s.uv) * detail(s.uv) * look.tint
+def fragment(s: Seen, look: Look, albedo: Texture, detail: Texture, sky: TextureCube) -> float4:
+    return albedo(s.uv) * detail(s.uv) * look.tint + sky(float3(s.uv, 1.0))
 """
 
 LIB = """\
@@ -74,8 +74,8 @@ def test_a_file_with_its_modules_and_what_it_reads(tmp_path):
     assert shader.spirv[:4] == MAGIC and len(shader.spirv) % 4 == 0
     assert (shader.vertex_entry_point, shader.entry_point) == ("vertex_main", "fragment_main")
     assert shader.vertex_attributes == (Attribute("position", "float3", 0), Attribute("joints", "uint4", 1))
-    assert shader.textures == (Texture("albedo", 4), Texture("detail", 5))
-    assert shader.class_inputs == (ClassInput("lib.Placement", False, 3), ClassInput("Look", False, 6))
+    assert shader.textures == (Texture("albedo", "Texture", 4), Texture("detail", "Texture", 5), Texture("sky", "TextureCube", 6))
+    assert shader.class_inputs == (ClassInput("lib.Placement", False, 3), ClassInput("Look", False, 7))
     y_up = pyspirv_builder.compile(str(tmp_path / "look.py"), target="graphics")
     assert y_up.spirv != shader.spirv
     # The next compile reports its own interface, not the last one's.
@@ -238,10 +238,11 @@ def test_command_line(tmp_path):
         f"out.spv: {len(spirv) // 4} words",
         "  vertex attribute at location 0: position float3",
         "  vertex attribute at location 1: joints uint4",
-        "  texture at binding 4: albedo",
-        "  texture at binding 5: detail",
+        "  texture at binding 4: albedo Texture",
+        "  texture at binding 5: detail Texture",
+        "  texture at binding 6: sky TextureCube",
         "  class input at binding 3: lib.Placement",
-        "  class input at binding 6: Look",
+        "  class input at binding 7: Look",
     ]
     failed = run("bad.py", cwd=tmp_path)
     assert failed.returncode == 1

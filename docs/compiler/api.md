@@ -25,7 +25,7 @@ public struct CompiledShader: Sendable {
     let vertexEntryPoint: String?  // the vertex stage's, for .graphics
     let vertexAttributes: [ShaderVertexAttribute]  // what it reads from the vertex buffers, by location
     let classInputs: [ShaderClassInput]  // the buffers its class parameters are read from, and their bindings
-    let textures: [ShaderTexture]  // the images its `Texture` parameters sample, and their bindings
+    let textures: [ShaderTexture]  // the images its `Texture` and `TextureCube` parameters sample, and their bindings
     var bytes: Data                // the same words as bytes, e.g. for a .spv file
 }
 ```
@@ -86,12 +86,13 @@ public enum ShaderTarget {
 public enum ShaderArgumentKind { case float, float2, float3, float4, floatArray, float2Array, float3Array, float4Array }
 
 public struct ShaderTexture {
-    init(name: String, binding: Int, isTopDown: Bool = true)
+    init(name: String, binding: Int, isTopDown: Bool = true, kind: ShaderTextureKind = .image)
 }
+public enum ShaderTextureKind { case image, cube }  // `Texture`, `TextureCube`: the view to bind
 ```
 
-The `Texture` parameters of the entry point(s) are the textures, bound from 4
-in the order they are declared, when the interface lists none; listed
+The `Texture` and `TextureCube` parameters of the entry point(s) are the
+textures, bound from 4 in the order they are declared, when the interface lists none; listed
 `ShaderTexture`s are for a host with another layout.
 
 `ComputeImageInterface.nucleantUI(samplesContent:contentIsTopDown:arguments:textures:texturesAreTopDown:)`
@@ -119,7 +120,7 @@ above the input. The module carries the input's file name and source lines (see
 [SPIRV-Tools](https://github.com/NucleantUI/SpirvTools) optimizer pass over the
 module, as `spirv-opt` spells it (`-O`, `-Os`, `--strip-debug`, …), in the order
 given, and validates the result; SPIRV-Tools is linked in on macOS only so far,
-elsewhere `--optimize` fails with an error that says so. Every `Texture` parameter is a [texture](../targets/compute.md#textures), bound from 4 in the order declared; `--textures-top-down` reads them top-down. `--format gles2` writes [OpenGL ES 2](gles2.md) instead: `<output>.vert` and `<output>.frag` (by default `<input>.vert` and `<input>.frag`), or with `--single-file` one file holding both, `<input>.glsl` by default; the other gles2 flags are its [options](gles2.md#options). `--optimize` does not apply to it. Under an error, the line of code it points at is printed too. Exit status 1 with the error on stderr when compilation fails,
+elsewhere `--optimize` fails with an error that says so. Every `Texture` or `TextureCube` parameter is a [texture](../targets/compute.md#textures), bound from 4 in the order declared; `--textures-top-down` reads them top-down. `--format gles2` writes [OpenGL ES 2](gles2.md) instead: `<output>.vert` and `<output>.frag` (by default `<input>.vert` and `<input>.frag`), or with `--single-file` one file holding both, `<input>.glsl` by default; the other gles2 flags are its [options](gles2.md#options). `--optimize` does not apply to it. Under an error, the line of code it points at is printed too. Exit status 1 with the error on stderr when compilation fails,
 2 for a usage error.
 
 ```sh

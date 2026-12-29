@@ -38,9 +38,11 @@ class ShaderClassInput:
 
 @dataclass(frozen=True)
 class ShaderTexture:
-    """An image a ``Texture`` parameter samples."""
+    """An image a ``Texture`` or ``TextureCube`` parameter samples."""
 
     name: str
+    #: ``Texture``, bound as a 2D view, or ``TextureCube``, as a cube view.
+    type: str
     binding: int
 
 

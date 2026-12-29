@@ -782,8 +782,10 @@ final class ShaderCompiler {
             throw PySpirvError("`\(texture.name)` is sampled at a level of its own, which OpenGL ES 2 cannot do in a fragment stage: it picks the level itself, so `\(texture.name)(p)` reads the mipmaps there", line: line)
         }
         let image = textureGlobal(texture)
+        // A direction means the same texel whichever way up the faces are read.
+        let isFlipped = texture.isTopDown && texture.kind == .image
         var coordinate = coordinate
-        if texture.isTopDown {
+        if isFlipped {
             let px = e.swizzle(coordinate, [0]), py = e.swizzle(coordinate, [1])
             let fy = e.emit(.opFSub, type: .float, [e.builder.constant(float: 1), py.id])
             coordinate = e.emit(.opCompositeConstruct, type: .float(2), [px.id, fy.id])
@@ -797,23 +799,23 @@ final class ShaderCompiler {
         case .gradients(let dx, let dy):
             // Of the coordinate sampled: a flipped one's run the other way in y.
             let gradients = [dx, dy].map { d -> SpirvId in
-                guard texture.isTopDown else { return d.id }
+                guard isFlipped else { return d.id }
                 let y = e.emit(.opFNegate, type: .float, [e.swizzle(d, [1]).id])
                 return e.emit(.opCompositeConstruct, type: .float(2), [e.swizzle(d, [0]).id, y.id]).id
             }
             operands = [SpirvImageOperands.grad.rawValue] + gradients
         }
-        let sampled = e.load(image, type: .sampledImage(.sampled2D))
+        let sampled = e.load(image, type: .sampledImage(texture.kind.imageKind))
         return e.emit(.opImageSampleExplicitLod, type: .float(4), [sampled.id, coordinate.id] + operands)
     }
 
-    /// `a_size`: the texture's pixel size as an `int2`. A sampled image has
-    /// to be unwrapped (`OpImage`) and queried at a level
-    /// (`OpImageQuerySizeLod`), unlike the output storage image.
+    /// `a_size`: the texture's pixel size as an `int2`, a cube map's that of one
+    /// face. A sampled image has to be unwrapped (`OpImage`) and queried at a
+    /// level (`OpImageQuerySizeLod`), unlike the output storage image.
     func textureSize(_ texture: ShaderTexture, from e: FunctionEmitter, line: Int) throws -> Value {
         e.builder.require(.imageQuery)
-        let sampled = e.load(textureGlobal(texture), type: .sampledImage(.sampled2D))
-        let image = e.emit(.opImage, type: .image(.sampled2D), [sampled.id])
+        let sampled = e.load(textureGlobal(texture), type: .sampledImage(texture.kind.imageKind))
+        let image = e.emit(.opImage, type: .image(texture.kind.imageKind), [sampled.id])
         return e.emit(.opImageQuerySizeLod, type: .int(2), [image.id, e.builder.constant(int: 0)])
     }
 
@@ -825,11 +827,11 @@ final class ShaderCompiler {
         return try textureSize(texture, from: e, line: line)
     }
 
-    /// The `sampler2D` global for `texture`, made once per module.
+    /// The `sampler2D` or `samplerCube` global for `texture`, made once per module.
     private func textureGlobal(_ texture: ShaderTexture) -> SpirvId {
         if let existing = textureImages[texture.name] { return existing }
         let v = builder.globalVariable(
-            type: .sampledImage(.sampled2D),
+            type: .sampledImage(texture.kind.imageKind),
             storage: .uniformConstant,
             name: gles2 == nil ? "uTex_" + texture.name : texture.name
         )

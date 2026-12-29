@@ -187,7 +187,7 @@ Types, promotion and operator rules in detail: [vector-types.md](vector-types.md
 | `time_delta` `frame` `pixel` `mouse_click` | | — | `Uniforms` / invocation id |
 | `color` | `float4` | vertex colour, forwarded by a bare `return` | — |
 | *ShaderArgument name* | `float`…`float4`, `FloatArray`, `Float2Array`…`Float4Array` | — | argument buffer |
-| *texture name* | `Texture` | — | a sampled image at its own binding |
+| *texture name* | `Texture`, `TextureCube` | — | a sampled image at its own binding |
 | *any name* | a module class | — | a class input: a std430 buffer, read whole, the first at `inputBinding` (3) and each other one after the textures |
 | *any name* | `list[` a module class `]` | — | a list input: such a buffer holding the class's elements, `a[i]` and `len(a)` |
 
@@ -211,6 +211,10 @@ read y-up unless `texturesAreTopDown` (`--textures-top-down`,
 `textures-top-down = true`) says the images are stored top-down. In NucleantUI,
 `Shader(fn, textures: [.init("a", renderTexture)])` and `.shader(fn, textures: …)`
 bind them in that order. The fragment target has no textures.
+
+A `TextureCube` is a cube map, a sky or an environment: `sky(d)`, `sky(d, lod)`
+and `sky(d, dx, dy)` sample it in the direction `d`, a `float3`. It is bound in
+order with the others.
 
 Any function takes a texture as a parameter, as it takes the other inputs:
 `def blur(t: Texture, p: float2) -> float4` samples `t(p)` and reads `t_size`

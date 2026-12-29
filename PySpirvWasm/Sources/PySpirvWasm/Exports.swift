@@ -283,7 +283,7 @@ private func interface(of shader: CompiledShader) -> String {
         "{\"class_name\":\"\($0.className)\",\"is_list\":\($0.isList),\"binding\":\($0.binding)}"
     }
     let textures = shader.textures.map {
-        "{\"name\":\"\($0.name)\",\"binding\":\($0.binding)}"
+        "{\"name\":\"\($0.name)\",\"type\":\"\($0.kind)\",\"binding\":\($0.binding)}"
     }
     return "{\"vertex_attributes\":[\(attributes.joined(separator: ","))],"
         + "\"class_inputs\":[\(inputs.joined(separator: ","))],"

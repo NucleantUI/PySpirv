@@ -74,6 +74,11 @@ A `main` parameter typed `Texture`, which the target declares as a
   e.g. `a(p, dfdx(p), dfdy(p))`.
 - `a_size` is its size in pixels (`int2`).
 
+A parameter typed `TextureCube` is a cube map, sampled by a `float3` direction:
+`sky(d)`, `sky(d, lod)` and `sky(d, dx, dy)`, never flipped; `sky_size` is the
+size of a face. It is bound with the others, and `ShaderTexture.kind` says which
+view the host binds.
+
 ### Conversions / constructors
 Every type name (`float`, `int`, `uint`, `half`, `short`, `ushort`, `bool`,
 `floatN`, `intN`, ...) — see `vector-types.md`.
@@ -129,7 +134,7 @@ Compute target (`.nucleantUI`, NucleantUI's `Shader` / `.shader(_:)`):
 | `mouse`        | `float2` | `Uniforms.mouseInfo.xy`, y flipped |
 | `mouse_click`  | `float2` | `Uniforms.mouseInfo.zw`, y flipped |
 | *argument*     | `float` / `float2` / `float3` / `float4` / `FloatArray` / `Float2Array` … `Float4Array` | the `ShaderArgument` of that name, binding 3 |
-| *texture*      | `Texture` | the `ShaderTexture` of that name, binding 4 and up |
+| *texture*      | `Texture` / `TextureCube` | the `ShaderTexture` of that name, binding 4 and up |
 
 Fragment target (`.nucleant`, NucleantVulkan's `NucleantShader` layout):
 
@@ -162,7 +167,7 @@ Graphics target (`.nucleantUIGraphics`, NucleantUI's `VertexShader`):
 
 | Feature | Notes |
 |---------|-------|
-| other texture reads | `fetch`, `gather`, `a_levels`, and cube, 3D and array images. See expand-api.md. |
+| other texture reads | `fetch`, `gather`, `a_levels`, and 3D and array images. See expand-api.md. |
 | textures in the fragment target | Only the compute and graphics targets declare them. |
 | `for x in xs` | Loop over `range(len(xs))` instead. |
 | matrix kind conversion (`half3x3(float3x3)`) | Column-wise `OpFConvert`. |
@@ -172,7 +177,7 @@ Graphics target (`.nucleantUIGraphics`, NucleantUI's `VertexShader`):
 | other stages | Geometry, tessellation, mesh and ray tracing. expand-api.md says which are realistic. |
 | `roundEven` vs `round` | `round()` currently maps to `RoundEven` (deterministic); GLSL's `round` is implementation-defined at .5. |
 | `select(a, b, c)` | Use `b if c else a`. |
-| `match` beyond int literals | Capture, class, sequence and mapping patterns, and guards (which PySwiftAST cannot parse yet). |
+| `match` beyond int literals | Capture, class, sequence and mapping patterns, and guards (`case 1 if c:`). |
 | decorators besides `@inline` / `@noinline` | |
 | keyword arguments to a builtin or a lambda, `*args`, `**kwargs` | A call to a `def` takes keywords and defaults. |
 | `while ... else`, `for ... else`, comprehensions, f-strings | Not shader-shaped. |

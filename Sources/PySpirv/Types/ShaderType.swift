@@ -56,6 +56,41 @@ public enum ImageKind: Hashable, Sendable {
     case storage2DRgba8
     /// `sampler2D` (a texture read through a sampler).
     case sampled2D
+    /// `samplerCube`: six faces, read by a direction.
+    case sampledCube
+}
+
+/// The shapes an image the host binds by name can have, each a type of its
+/// own in the Python module.
+public enum ShaderTextureKind: Hashable, Sendable, CaseIterable, CustomStringConvertible {
+    /// `Texture`: a 2D image, read at a `float2`.
+    case image
+    /// `TextureCube`: a cube map, read by a `float3` direction. The host binds
+    /// a cube view, its faces in Vulkan's order: +x, -x, +y, -y, +z, -z.
+    case cube
+
+    /// The Python-facing name of the type.
+    public var description: String {
+        switch self {
+        case .image: return "Texture"
+        case .cube: return "TextureCube"
+        }
+    }
+
+    /// What the image is sampled at: a point, or a direction.
+    var coordinate: ShaderType {
+        switch self {
+        case .image: return .float(2)
+        case .cube: return .float(3)
+        }
+    }
+
+    var imageKind: ImageKind {
+        switch self {
+        case .image: return .sampled2D
+        case .cube: return .sampledCube
+        }
+    }
 }
 
 /// The types PySpirv can express.
@@ -86,11 +121,11 @@ public indirect enum ShaderType: Hashable, Sendable, CustomStringConvertible {
     /// a storable value: indexed with `a[i]`, measured with `len(a)`.
     case inputList(ShaderType)
     /// A handle to one named texture of the target (`index` into its
-    /// `textures`), as a `Texture` parameter holds it; -1 for the annotation
-    /// itself, bound to no texture yet, which each call binds to the texture
-    /// handed to it. Not a storable value: sampled with `t(p)`, measured
-    /// with `t_size`, passed on to other functions.
-    case texture(index: Int)
+    /// `textures`), as a `Texture` or `TextureCube` parameter holds it; -1 for
+    /// the annotation itself, bound to no texture yet, which each call binds to
+    /// the texture handed to it. Not a storable value: sampled with `t(p)`,
+    /// measured with `t_size`, passed on to other functions.
+    case texture(ShaderTextureKind, index: Int)
     /// A function a parameter holds (`Callable[[float2], float]`): what it
     /// takes and returns, and which one it is by name — nil for the
     /// annotation itself, which each call binds to the function handed to it.
@@ -221,11 +256,11 @@ public indirect enum ShaderType: Hashable, Sendable, CustomStringConvertible {
         argumentArrayNames.first { $0.name == name }.map { .floatArray(argument: -1, element: $0.element) }
     }
 
-    /// The Python-facing name of a named texture's type: `Texture`, as
-    /// `FloatArray` names an array argument's. Both are host resources the
+    /// The type of a named texture called `name`, `Texture` or `TextureCube`,
+    /// as `FloatArray` names an array argument's. Both are host resources the
     /// module names rather than values it is handed.
     public static func texture(named name: String) -> ShaderType? {
-        name == "Texture" ? .texture(index: -1) : nil
+        ShaderTextureKind.allCases.first { $0.description == name }.map { .texture($0, index: -1) }
     }
 
     public var isFloat: Bool { scalarKind?.isFloat ?? false }
@@ -256,11 +291,13 @@ public indirect enum ShaderType: Hashable, Sendable, CustomStringConvertible {
         case .function(let r, let p): return "(\(p.map(\.description).joined(separator: ", "))) -> \(r)"
         case .image(.storage2DRgba8): return "image2D"
         case .image(.sampled2D): return "texture2D"
+        case .image(.sampledCube): return "textureCube"
+        case .sampledImage(.sampledCube): return "samplerCube"
         case .sampledImage: return "sampler2D"
         case .runtimeArray(let t): return "\(t)[]"
         case .floatArray(_, let element): return Self.argumentArrayNames.first { $0.element == element }?.name ?? "\(element)Array"
         case .inputList(let element): return "list[\(element)]"
-        case .texture: return "Texture"
+        case .texture(let kind, _): return kind.description
         case .callable(_, let p, let r): return "Callable[[\(p.map(\.description).joined(separator: ", "))], \(r)]"
         }
     }
@@ -310,7 +347,7 @@ public indirect enum ShaderType: Hashable, Sendable, CustomStringConvertible {
         case (.runtimeArray(let a), .runtimeArray(let b)): return a == b
         case (.floatArray(let a, let ae), .floatArray(let b, let be)): return a == b && ae == be
         case (.inputList(let a), .inputList(let b)): return a == b
-        case (.texture(let a), .texture(let b)): return a == b
+        case (.texture(let a, let i), .texture(let b, let j)): return a == b && i == j
         case (.callable(let a, let ap, let ar), .callable(let b, let bp, let br)): return a == b && ap == bp && ar == br
         default: return false
         }
@@ -334,7 +371,7 @@ public indirect enum ShaderType: Hashable, Sendable, CustomStringConvertible {
         case .runtimeArray(let t): hasher.combine(8); hasher.combine(t)
         case .floatArray(let i, let element): hasher.combine(9); hasher.combine(i); hasher.combine(element)
         case .inputList(let element): hasher.combine(13); hasher.combine(element)
-        case .texture(let index): hasher.combine(14); hasher.combine(index)
+        case .texture(let kind, let index): hasher.combine(14); hasher.combine(kind); hasher.combine(index)
         case .callable(let to, let p, let r): hasher.combine(15); hasher.combine(to); hasher.combine(p); hasher.combine(r)
         }
     }

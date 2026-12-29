@@ -66,6 +66,7 @@ void main(void) {
 - **A `Texture` parameter** `a` is a `sampler2D a` uniform, read as stored
   unless `textures-top-down` flips it, as in SPIR-V. `a_size` is an `ivec2`
   uniform the app sets, since GLSL ES 1.00 cannot ask a texture its size.
+  A `TextureCube` is a `samplerCube`.
 - **`half`** is a `float`: GLSL ES writes precision as a qualifier, which
   desktop GLSL would not take. Every stage starts with
   `precision highp float` under `#ifdef GL_ES`.

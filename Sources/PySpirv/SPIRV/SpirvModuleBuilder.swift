@@ -163,6 +163,8 @@ final class SpirvModuleBuilder {
                 declarations.append(.init(.opTypeImage, [id, sampledType, SpirvDim.dim2D.rawValue, 0, 0, 0, 2, SpirvImageFormat.rgba8.rawValue]))
             case .sampled2D:
                 declarations.append(.init(.opTypeImage, [id, sampledType, SpirvDim.dim2D.rawValue, 0, 0, 0, 1, SpirvImageFormat.unknown.rawValue]))
+            case .sampledCube:
+                declarations.append(.init(.opTypeImage, [id, sampledType, SpirvDim.cube.rawValue, 0, 0, 0, 1, SpirvImageFormat.unknown.rawValue]))
             }
         case .sampledImage(let kind):
             let imageId = type(.image(kind))

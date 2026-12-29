@@ -31,8 +31,8 @@ included. Every path of a function with a return type must return a value.
 A case is int literals joined by `|`, or `_`, which must come last. Cases
 don't fall through, as in Python, and a value repeated in a later case
 belongs to the first one. There are no capture (`case n:`), class or
-sequence patterns, and no guards (`case 1 if c:`, which the parser does not
-read yet). `break` and `continue` in a case act on the enclosing loop.
+sequence patterns, and no guards (`case 1 if c:`): test the condition inside
+the case. `break` and `continue` in a case act on the enclosing loop.
 
 There is no `for x in xs` over a list yet; index with `range(len(xs))`.
 There is no `while … else`, `for … else`, comprehension or f-string: those

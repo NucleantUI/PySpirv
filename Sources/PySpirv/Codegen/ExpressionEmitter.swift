@@ -91,6 +91,10 @@ extension FunctionEmitter {
         }
     }
 
+    private func readingTexture(_ name: String, _ kind: ShaderTextureKind) -> String {
+        kind == .cube ? "`\(name)` is a cube map; sample it as `\(name)(direction)`" : "`\(name)` is a texture; sample it as `\(name)(uv)`"
+    }
+
     private func emitName(_ n: Name) throws -> Value {
         if let local = lookupLocal(n.id) {
             return load(local.ptr, type: local.type)
@@ -99,8 +103,8 @@ extension FunctionEmitter {
         // passed on as its type, which binds the callee to it. A texture is
         // only sampled or passed on (`emitArgument`), never read.
         if let handle = lookupHandle(n.id) {
-            if case .texture = handle {
-                throw PySpirvError("`\(n.id)` is a texture; sample it as `\(n.id)(uv)`", line: n.lineno)
+            if case .texture(let kind, _) = handle {
+                throw PySpirvError(readingTexture(n.id, kind), line: n.lineno)
             }
             if case .callable = handle {
                 throw PySpirvError("`\(n.id)` is a function; call it, or hand it to a parameter that takes a `Callable`", line: n.lineno)
@@ -108,7 +112,7 @@ extension FunctionEmitter {
             return Value(id: 0, type: handle)
         }
         // `t_size` — the pixel size of the texture parameter `t`.
-        if n.id.hasSuffix("_size"), case .texture(let index)? = lookupHandle(String(n.id.dropLast(5))) {
+        if n.id.hasSuffix("_size"), case .texture(_, let index)? = lookupHandle(String(n.id.dropLast(5))) {
             return try compiler.textureSize(program.target.textures[index], from: self, line: n.lineno)
         }
         if let v = try lookupVariable(n.id, line: n.lineno) {
@@ -132,8 +136,8 @@ extension FunctionEmitter {
         if let size = try compiler.textureSize(named: n.id, from: self, line: n.lineno) {
             return size
         }
-        if compiler.texture(named: n.id) != nil {
-            throw PySpirvError("`\(n.id)` is a texture; sample it as `\(n.id)(uv)`", line: n.lineno)
+        if let texture = compiler.texture(named: n.id) {
+            throw PySpirvError(readingTexture(n.id, texture.kind), line: n.lineno)
         }
         if isOuter(n.id) {
             throw PySpirvError("a lambda handed over cannot read `\(n.id)` of the function it is written in; give it a parameter for it", line: n.lineno)
@@ -903,7 +907,7 @@ extension FunctionEmitter {
 
         // `t(p)` — sampling the texture parameter `t`, which shadows any
         // module-level name.
-        if case .texture(let index)? = lookupHandle(name) {
+        if case .texture(_, let index)? = lookupHandle(name) {
             return try sample(program.target.textures[index], name, args, line: c.lineno)
         }
         if let type = ShaderType.named(name) {
@@ -924,22 +928,28 @@ extension FunctionEmitter {
         throw PySpirvError("unknown function `\(name)`", line: c.lineno)
     }
 
-    /// `a(p)`, `a(p, lod)` or `a(p, dx, dy)` for the texture called `name` here.
+    /// `a(p)`, `a(p, lod)` or `a(p, dx, dy)` for the texture called `name`
+    /// here; `p` is a direction for a cube map.
     private func sample(_ texture: ShaderTexture, _ name: String, _ args: [Value], line: Int) throws -> Value {
+        let coordinate = texture.kind.coordinate
         guard (1...3).contains(args.count) else {
-            throw PySpirvError("`\(name)` is a texture: sample it with one `float2`, and after it a level, `\(name)(p, lod)`, or two gradients, `\(name)(p, dx, dy)`; got \(args.count) argument(s)", line: line)
+            throw PySpirvError("`\(name)` is a texture: sample it with one `\(coordinate)`, and after it a level, `\(name)(p, lod)`, or two gradients, `\(name)(p, dx, dy)`; got \(args.count) argument(s)", line: line)
         }
-        let p = try coerce(args[0], to: .float(2), line: line)
+        // One number would be widened to a direction, the cube's diagonal.
+        if texture.kind == .cube, args[0].type.componentCount != 3 {
+            throw PySpirvError("`\(name)` is a cube map, sampled in a direction, a `float3`, got `\(args[0].type)`", line: line)
+        }
+        let p = try coerce(args[0], to: coordinate, line: line)
         let level: TextureLevel
         switch args.count {
         case 1: level = .base
         case 2: level = .lod(try coerce(args[1], to: .float, line: line))
         default:
             // Not widened from a number, which would be a gradient along the diagonal.
-            for d in args.dropFirst() where d.type.componentCount != 2 {
-                throw PySpirvError("`\(name)(p, dx, dy)` takes two `float2` gradients, as `dfdx(p)` and `dfdy(p)` are, got `\(d.type)`", line: line)
+            for d in args.dropFirst() where d.type.componentCount != coordinate.componentCount {
+                throw PySpirvError("`\(name)(p, dx, dy)` takes two `\(coordinate)` gradients, as `dfdx(p)` and `dfdy(p)` are, got `\(d.type)`", line: line)
             }
-            level = .gradients(try coerce(args[1], to: .float(2), line: line), try coerce(args[2], to: .float(2), line: line))
+            level = .gradients(try coerce(args[1], to: coordinate, line: line), try coerce(args[2], to: coordinate, line: line))
         }
         return try compiler.sampleTexture(texture, at: p, level: level, from: self, line: line)
     }

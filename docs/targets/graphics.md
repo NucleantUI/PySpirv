@@ -49,7 +49,7 @@ a quad's own coordinate is common), but not an argument.
 | `vertex_index` `instance_index` (`int`) | ✓ | |
 | `time` `time_delta` `frame` `resolution` `mouse` `mouse_click` | ✓ | ✓ |
 | *arguments* | ✓ | ✓ |
-| *textures* (`Texture`) | ✓ | ✓ |
+| *textures* (`Texture`, `TextureCube`) | ✓ | ✓ |
 | [class inputs](compute.md#a-class-as-input) and [list inputs](compute.md#a-list-of-a-class-as-input), [one or several](compute.md#several-class-inputs) | ✓ | ✓ |
 | `uv` `frag_coord` `pixel` `front_facing` [`point_coord`](#points) | | ✓ |
 | varyings, by name — or the vertex stage's class, whole | | ✓ |
@@ -57,8 +57,8 @@ a quad's own coordinate is common), but not an argument.
 Bindings match the compute target: `Uniforms` at set 0 binding 1, the
 content image at binding 2 with `samplesContent`, the argument buffer at
 binding 3, and named [textures](compute.md#textures) at 4 and up. A texture
-is one uniform that either stage may declare: the `Texture` parameters of
-both stages are one set, bound in the order their names first appear, the
+is one uniform that either stage may declare: the `Texture` and
+[`TextureCube`](compute.md#cube-maps) parameters of both stages are one set, bound in the order their names first appear, the
 vertex stage's first. The first class input is at binding 3, the others
 [after the textures](compute.md#several-class-inputs). A texture may have the
 name of a vertex attribute or a varying, `normal` for a normal map: the

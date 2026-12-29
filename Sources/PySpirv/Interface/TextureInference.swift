@@ -3,18 +3,19 @@
 //  PySpirv
 //
 //  The named textures a module samples, read off its entry points: every
-//  parameter annotated `Texture` is one, so the host never has to list them.
+//  parameter annotated `Texture` or `TextureCube` is one, so the host never
+//  has to list them.
 //
 
 import PySwiftAST
 
 extension ShaderTarget {
     /// The target with its `textures` taken from the module's entry points,
-    /// when the interface lists none: each parameter annotated `Texture`, in
-    /// the order the entry points declare them, gets the next binding from the
-    /// interface's `firstTextureBinding`. For a vertex + fragment pair it is one set for
-    /// both stages, in the order the names first appear, the vertex stage
-    /// first. An interface that lists its own textures, for a host with
+    /// when the interface lists none: each parameter annotated `Texture` or
+    /// `TextureCube`, in the order the entry points declare them, gets the next
+    /// binding from the interface's `firstTextureBinding`. For a vertex +
+    /// fragment pair it is one set for both stages, in the order the names
+    /// first appear, the vertex stage first. An interface that lists its own textures, for a host with
     /// its own bindings, is kept as it is, and so is a fragment target, which
     /// has no textures. They are read top-down when the interface's
     /// `texturesAreTopDown` says so, y-up otherwise.
@@ -43,24 +44,27 @@ extension ShaderTarget {
             default: break
             }
         }
-        var names: [String] = []
+        var textures: [ShaderTexture] = []
         for entryPoint in entryPoints {
             guard let def = defs[entryPoint] else { continue }
-            for arg in def.args.posonlyArgs + def.args.args
-            where isTexture(arg.annotation, classes: classes) && !names.contains(arg.arg) {
-                names.append(arg.arg)
+            for arg in def.args.posonlyArgs + def.args.args {
+                guard let kind = kind(of: arg.annotation, classes: classes), !textures.contains(where: { $0.name == arg.arg }) else { continue }
+                textures.append(ShaderTexture(name: arg.arg, binding: first + textures.count, isTopDown: isTopDown, kind: kind))
             }
         }
-        return names.enumerated().map { ShaderTexture(name: $1, binding: first + $0, isTopDown: isTopDown) }
+        return textures
     }
 
     /// `Texture` or `pyspirv.Texture`, as `ShaderProgram.resolveType` reads
     /// it; a class of the module's own called `Texture` is that class.
-    private static func isTexture(_ annotation: Expression?, classes: Swift.Set<String>) -> Bool {
+    private static func kind(of annotation: Expression?, classes: Swift.Set<String>) -> ShaderTextureKind? {
+        let type: ShaderType?
         switch annotation {
-        case .name(let n): return !classes.contains(n.id) && ShaderType.texture(named: n.id) != nil
-        case .attribute(let a): return ShaderType.texture(named: a.attr) != nil
-        default: return false
+        case .name(let n): type = classes.contains(n.id) ? nil : ShaderType.texture(named: n.id)
+        case .attribute(let a): type = ShaderType.texture(named: a.attr)
+        default: type = nil
         }
+        guard case .texture(let kind, _)? = type else { return nil }
+        return kind
     }
 }

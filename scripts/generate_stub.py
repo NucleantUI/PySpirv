@@ -452,6 +452,21 @@ class Texture:
     def __call__(self, p: float2, dx: float2, dy: float2, /) -> float4: ...
 
 
+class TextureCube:
+    """A cube map the host binds, by name: an environment, a sky. `sky(d)`
+    samples it in the direction `d`, of any length, at its full size,
+    `sky(d, lod)` at a mipmap level, `sky(d, dfdx(d), dfdy(d))` at the one the
+    GPU picks. The size of a face in pixels is `sky_size`, an `int2`. A
+    parameter of an entry point, or of a function it is handed to."""
+
+    @overload
+    def __call__(self, direction: float3, /) -> float4: ...
+    @overload
+    def __call__(self, direction: float3, lod: float, /) -> float4: ...
+    @overload
+    def __call__(self, direction: float3, dx: float3, dy: float3, /) -> float4: ...
+
+
 class FloatArray:
     """A `.floatArray` ShaderArgument: `a[i]` (clamped to the ends, 0.0 when
     empty) and `len(a)`. Only usable as an entry point parameter."""
@@ -518,7 +533,7 @@ from typing import Any, Iterator, TypeVar, overload
 __all__ = [
 ''')
     names = ["half", "uint", "short", "ushort", "FloatArray", "Float2Array", "Float3Array", "Float4Array",
-             "Texture", "Callable", "PI", "layer", "discard"]
+             "Texture", "TextureCube", "Callable", "PI", "layer", "discard"]
     for scalar in SCALARS:
         for n in (2, 3, 4):
             names.append(vector_name(scalar, n))

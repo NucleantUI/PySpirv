@@ -202,7 +202,7 @@ do {
             print("  vertex attribute at location \(attribute.location): \(attribute.name) \(attribute.type)")
         }
         for texture in shader.textures {
-            print("  texture at binding \(texture.binding): \(texture.name)")
+            print("  texture at binding \(texture.binding): \(texture.name) \(texture.kind)")
         }
         for input in shader.classInputs {
             print("  class input at binding \(input.binding): \(input.isList ? "list[\(input.className)]" : input.className)")
