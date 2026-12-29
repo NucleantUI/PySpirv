@@ -1,6 +1,6 @@
 [project]
 name = "pyspirv"
-version = "0.0.2"
+version = "0.0.3"
 description = "Python-syntax shader API: typed stubs for the PySpirv compiler, and a build backend that compiles shaders into wheels"
 readme = "README.md"
 requires-python = ">=3.13"
