@@ -90,6 +90,10 @@ In `a <op> b` the operands are brought to a common type:
 
 - int + float → float; half + float → float; short + int → int
 - an int literal next to a `uint` becomes `uint` (`h * 12345`)
+- an int literal may be hex, octal or binary (`0xFF`, `0o17`, `0b101`). One
+  from 2147483648 to 4294967295 is a number for a `uint` (`h * 0x9E3779B9`):
+  it keeps its bits, also as an `int`. A larger one is an error; as a float it
+  is written with its point (`5000000000.0`)
 - `int` + `uint` (non-literal) is an error; convert explicitly
 - scalar + vector → the scalar is splat; `float3 * float` uses `OpVectorTimesScalar`
 - `float2 + float3` is an error

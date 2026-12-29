@@ -92,6 +92,9 @@ extension FunctionEmitter {
     }
 
     private func emitName(_ n: Name) throws -> Value {
+        if let literal = SourceText.integer(named: n.id) {
+            return Value(id: builder.constant(int: literal), type: .int)
+        }
         if let local = lookupLocal(n.id) {
             return load(local.ptr, type: local.type)
         }

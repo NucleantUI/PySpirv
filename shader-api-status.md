@@ -159,6 +159,7 @@ Graphics target (`.nucleantUIGraphics`, NucleantUI's `VertexShader`):
 | list parameters, `for x in xs` | A list's length is only known from its value. A `list[...]` parameter currently crashes the compiler instead of reporting an error. Loop over `range(len(xs))` instead. |
 | matrix kind conversion (`half3x3(float3x3)`) | Column-wise `OpFConvert`. |
 | `\` line continuation | PySwiftAST rejects it; wrap the expression in parentheses. |
+| several statements in a one-line block (`if a: b; c`), a condition or comparison as an index (`xs[i if a else j]`) | PySwiftAST reads the first wrong, so it is an error, and rejects the second. Use lines of their own, and parentheses: `xs[(i if a else j)]`. |
 | user-declared uniform blocks | A shader reads the target's own `Uniforms` block or push constants, and the argument buffer (`ShaderArgument`s). |
 | a general compute target | `.computeImage` runs one invocation per pixel. Writable buffers, shared memory, barriers and atomics are in expand-api.md. |
 | other stages | Geometry, tessellation, mesh and ray tracing. expand-api.md says which are realistic. |
