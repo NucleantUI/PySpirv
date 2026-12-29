@@ -22,9 +22,25 @@ examples; this page is the reference.
 The same rules apply in a module as in a shader: it may define functions,
 classes and constants (and variables a function declares `global`), and
 import `pyspirv` and other PySpirv modules — nothing from the Python
-standard library or any other Python package. The entry points (`main`,
-`vertex`, `fragment`) are defined in the shader itself; a module's `main` is
-just a function.
+standard library or any other Python package.
+
+### Entry points
+
+The entry points (`main`, `vertex`, `fragment`) are the shader's own, or ones it
+imports by name. So a renderer's module can hold the vertex stage every material
+uses:
+
+```py
+from pyspirv import *
+from lib import Seen, vertex
+
+def fragment(s: Seen, albedo: Texture) -> float4:
+    return albedo(s.uv)
+```
+
+`from lib import standard as vertex` and `from lib import *` do the same. The
+shader's own definition comes before one a `*` brings in, and an entry point it
+does not import by name is just a function of its module.
 
 ## Import forms
 

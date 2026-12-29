@@ -31,6 +31,12 @@ public enum ShaderTarget: Sendable {
         }
     }
 
+    /// Every entry point the target compiles, by Python name.
+    var entryPoints: [String] {
+        if case .graphics(let i) = self { return [i.vertexEntryPoint, i.fragmentEntryPoint] }
+        return [entryPoint]
+    }
+
     /// Where the view's own pixels are bound for `layer()`, when the target
     /// samples them.
     var contentBinding: (set: Int, binding: Int)? {
@@ -371,8 +377,8 @@ struct EntrySignature {
 
     private static func addAttributes(_ attributes: [ShaderVertexAttribute], to types: inout [String: ShaderType]) throws {
         for attribute in attributes {
-            if types[attribute.name] != nil {
-                throw PySpirvError("vertex attribute `\(attribute.name)` clashes with an input, argument or texture of the same name")
+            if let other = types[attribute.name], !other.isTexture {
+                throw PySpirvError("vertex attribute `\(attribute.name)` clashes with an input or argument of the same name")
             }
             guard ShaderVertexAttribute.canBe(attribute.type) else {
                 throw PySpirvError("vertex attribute `\(attribute.name)` is a `\(attribute.type)`; an attribute is a float, int or uint, or a vector of them")

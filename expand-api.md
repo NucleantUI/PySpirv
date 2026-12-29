@@ -247,16 +247,6 @@ its size.
 - **8-bit ints:** storage needs `SPV_KHR_8bit_storage`, for little gain.
 - **Kernel / OpenCL instructions:** Vulkan takes `Shader` modules only.
 
-## Gaps found while checking the docs
-
-These are not SPIR-V additions, just things the docs now record as missing:
-
-- **A `list[...]` parameter crashes the compiler** ("Range requires lowerBound
-  <= upperBound") instead of reporting an error. List parameters aren't
-  supported, so the frontend should refuse them by name.
-- **The editor stub has no `Texture`.** `scripts/generate_stub.py` doesn't
-  know the type, so an editor flags `a: Texture`.
-
 ## Suggested order
 
 1. ~~The library functions and source lines. Small, with no host change and no

@@ -80,7 +80,13 @@ Every type name (`float`, `int`, `uint`, `half`, `short`, `ushort`, `bool`,
 
 ### Language
 - Global `def` functions with annotated parameters. The return annotation is
-  optional: `None` when omitted, except for `main`.
+  optional: `None` when omitted, except for `main`. Parameters take default
+  values and calls take keyword arguments; a name is defined once.
+- `list[T]` parameters of any length, compiled once per length.
+- Functions as arguments: a `Callable[[float2], float]` parameter takes a
+  `def` or a lambda, resolved at compile time.
+- An entry point may be imported from a module
+  (`from mylib.stages import vertex`).
 - Module-level constants (`PI = 3.14`, `RED = float3(1, 0, 0)`), inlined at
   each use. `PI` is built in.
 - Module variables: a module-level name a function declares `global` is a
@@ -158,7 +164,7 @@ Graphics target (`.nucleantUIGraphics`, NucleantUI's `VertexShader`):
 |---------|-------|
 | other texture reads | `fetch`, `gather`, `a_levels`, and cube, 3D and array images. See expand-api.md. |
 | textures in the fragment target | Only the compute and graphics targets declare them. |
-| list parameters, `for x in xs` | A list's length is only known from its value. A `list[...]` parameter currently crashes the compiler instead of reporting an error. Loop over `range(len(xs))` instead. |
+| `for x in xs` | Loop over `range(len(xs))` instead. |
 | matrix kind conversion (`half3x3(float3x3)`) | Column-wise `OpFConvert`. |
 | `\` line continuation | PySwiftAST rejects it; wrap the expression in parentheses. |
 | user-declared uniform blocks | A shader reads the target's own `Uniforms` block or push constants, and the argument buffer (`ShaderArgument`s). |
@@ -167,8 +173,8 @@ Graphics target (`.nucleantUIGraphics`, NucleantUI's `VertexShader`):
 | `roundEven` vs `round` | `round()` currently maps to `RoundEven` (deterministic); GLSL's `round` is implementation-defined at .5. |
 | `select(a, b, c)` | Use `b if c else a`. |
 | `match` beyond int literals | Capture, class, sequence and mapping patterns, and guards (which PySwiftAST cannot parse yet). |
-| decorators besides `@inline` / `@noinline`, default parameter values, keyword arguments in calls | Keyword arguments work only when constructing a class. |
+| decorators besides `@inline` / `@noinline` | |
+| keyword arguments to a builtin or a lambda, `*args`, `**kwargs` | A call to a `def` takes keywords and defaults. |
 | `while ... else`, `for ... else`, comprehensions, f-strings | Not shader-shaped. |
-| `Texture` in the Python stub | `src/pyspirv` has `FloatArray` … but no `Texture`, so an editor flags `a: Texture`. `scripts/generate_stub.py` doesn't know it yet. |
 | running the output on a GPU in tests | `Examples/NucleantUIExample` does it by hand; unit tests use `spirv-val` and `spirv-opt`. |
 | constant folding beyond literals | Drivers do it; use `spirv-opt --target-env=vulkan1.0 -O` to do it offline. |

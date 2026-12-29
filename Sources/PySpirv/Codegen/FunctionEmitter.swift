@@ -17,6 +17,9 @@ final class FunctionEmitter {
     var program: ShaderProgram { compiler.program }
 
     let functionName: String
+    /// This function in the call graph: its name, or the instance of it
+    /// compiled for the functions it was handed.
+    let node: String
     let returnType: ShaderType
     /// Called for `return` without a value (and for falling off the end) in a non-void function.
     let implicitReturn: ((FunctionEmitter) throws -> Value)?
@@ -28,6 +31,8 @@ final class FunctionEmitter {
     private var locals: [String: LocalVariable] = [:]
     /// Names bound to compile-time resource handles (`FloatArray` arguments) rather than variables.
     private var handles: [String: ShaderType] = [:]
+    /// For a lambda, the names of the function it is written in, which it cannot read.
+    private let outerNames: Swift.Set<String>
     /// Module variables this function declared `global`, so plain assignment writes them.
     private var declaredGlobals: Swift.Set<String> = []
     /// Storage class of pointers not in `Function` storage (module variables and chains into them).
@@ -44,9 +49,11 @@ final class FunctionEmitter {
     /// `break`, which only leaves the switch.
     private var matchBreaks: [(loopDepth: Int, merge: SpirvId, flag: LocalVariable?)] = []
 
-    init(compiler: ShaderCompiler, name: String, returnType: ShaderType, implicitReturn: ((FunctionEmitter) throws -> Value)? = nil, sourceFile: String? = nil) {
+    init(compiler: ShaderCompiler, name: String, returnType: ShaderType, node: String? = nil, implicitReturn: ((FunctionEmitter) throws -> Value)? = nil, sourceFile: String? = nil, outerNames: Swift.Set<String> = []) {
         self.compiler = compiler
         self.functionName = name
+        self.node = node ?? name
+        self.outerNames = outerNames
         self.returnType = returnType
         self.implicitReturn = implicitReturn
         self.sourceFile = sourceFile
@@ -143,6 +150,11 @@ final class FunctionEmitter {
                 handles[p.name] = p.type
                 continue
             }
+            // Nor for a function: this one is compiled for the one it holds.
+            if case .callable = p.type {
+                handles[p.name] = p.type
+                continue
+            }
             let pid = builder.allocate()
             builder.name(pid, p.name)
             paramIds.append((pid, p.type))
@@ -214,6 +226,18 @@ final class FunctionEmitter {
 
     func lookupLocal(_ name: String) -> LocalVariable? { locals[name] }
     func lookupHandle(_ name: String) -> ShaderType? { handles[name] }
+    /// Everything this function calls by a name of its own.
+    var ownNames: Swift.Set<String> { Swift.Set(locals.keys).union(handles.keys) }
+    func isOuter(_ name: String) -> Bool { outerNames.contains(name) }
+
+    /// `body` with this function's own names out of sight, as an expression
+    /// at the top level of the module reads the names there.
+    func inModuleScope<T>(_ body: () throws -> T) rethrows -> T {
+        let own = (locals, handles)
+        (locals, handles) = ([:], [:])
+        defer { (locals, handles) = own }
+        return try body()
+    }
 
     /// The module variable `name`, when there is one.
     func lookupVariable(_ name: String, line: Int) throws -> LocalVariable? {

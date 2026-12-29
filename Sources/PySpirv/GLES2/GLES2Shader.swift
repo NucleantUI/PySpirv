@@ -66,7 +66,7 @@ public func compileGLES2(contentsOf file: URL, target: ShaderTarget, modules: St
 func compileGLES2(_ source: String, target: ShaderTarget, sourceFile: String?, searching modules: ShaderModules, options: GLES2Options) throws -> GLES2Shader {
     let linker = ModuleLinker(modules: modules)
     try options.validate()
-    let module = try linker.link(parse(source))
+    let module = try linker.link(parse(source), entryPoints: target.entryPoints)
     var target = target.inferringTextures(from: module)
     // The graphics target's vertex stage reads the vertex attributes.
     if case .graphics(var i) = target {

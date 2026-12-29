@@ -224,6 +224,7 @@ extension ShaderCompiler {
             }
             var args: [SpirvId] = []
             for param in vertex.params {
+                if param.type.isTexture { continue }
                 if let named = interface.vertexAttributes.first(where: { $0.name == param.name }) {
                     // After the three the options name.
                     args.append(try attribute(named.name, named.type, location: 3 + named.location).id)
@@ -248,8 +249,6 @@ extension ShaderCompiler {
                     }
                 } else if let argument = interface.arguments.first(where: { $0.name == param.name }) {
                     args.append(e.load(try self.glUniform(argument.name, argument.kind.type, line: vertexLine), type: argument.kind.type).id)
-                } else if interface.textures.contains(where: { $0.name == param.name }) {
-                    continue
                 } else {
                     throw PySpirvError("`\(param.name)` is not a shader input", line: vertexLine)
                 }
@@ -294,6 +293,7 @@ extension ShaderCompiler {
             }
             var args: [SpirvId] = []
             for param in fragment.params {
+                if param.type.isTexture { continue }
                 if param.type == vertex.returnType {
                     // The vertex stage's class again, its position the fragment's own.
                     let fields = try varyings.indices.map { try varying($0).id }
@@ -328,8 +328,6 @@ extension ShaderCompiler {
                     }
                 } else if let argument = interface.arguments.first(where: { $0.name == param.name }) {
                     args.append(e.load(try self.glUniform(argument.name, argument.kind.type, line: fragmentLine), type: argument.kind.type).id)
-                } else if interface.textures.contains(where: { $0.name == param.name }) {
-                    continue
                 } else {
                     throw PySpirvError("`\(param.name)` is not a shader input", line: fragmentLine)
                 }

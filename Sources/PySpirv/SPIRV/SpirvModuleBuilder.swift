@@ -178,6 +178,8 @@ final class SpirvModuleBuilder {
             preconditionFailure("the list input is a handle and has no SPIR-V type")
         case .texture:
             preconditionFailure("a texture handle has no SPIR-V type; its sampler is a module global")
+        case .callable:
+            preconditionFailure("a function handed over has no SPIR-V type; its callee is compiled for it")
         }
         typeIds[t] = id
         return id

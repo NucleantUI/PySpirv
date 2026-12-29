@@ -102,6 +102,9 @@ extension FunctionEmitter {
             if case .texture = handle {
                 throw PySpirvError("`\(n.id)` is a texture; sample it as `\(n.id)(uv)`", line: n.lineno)
             }
+            if case .callable = handle {
+                throw PySpirvError("`\(n.id)` is a function; call it, or hand it to a parameter that takes a `Callable`", line: n.lineno)
+            }
             return Value(id: 0, type: handle)
         }
         // `t_size` — the pixel size of the texture parameter `t`.
@@ -113,7 +116,7 @@ extension FunctionEmitter {
         }
         if let global = program.globals[n.id] {
             return try compiler.withGlobalInlining(n.id, line: n.lineno) {
-                try PySpirvError.attributing(to: program.origin(of: n.id)) { try emitExpression(global.expr) }
+                try PySpirvError.attributing(to: program.origin(of: n.id)) { try inModuleScope { try emitExpression(global.expr) } }
             }
         }
         if program.lambdas[n.id] != nil || program.functions[n.id] != nil {
@@ -131,6 +134,9 @@ extension FunctionEmitter {
         }
         if compiler.texture(named: n.id) != nil {
             throw PySpirvError("`\(n.id)` is a texture; sample it as `\(n.id)(uv)`", line: n.lineno)
+        }
+        if isOuter(n.id) {
+            throw PySpirvError("a lambda handed over cannot read `\(n.id)` of the function it is written in; give it a parameter for it", line: n.lineno)
         }
         throw PySpirvError("`\(n.id)` is not defined", line: n.lineno)
     }
@@ -855,27 +861,18 @@ extension FunctionEmitter {
 
     // MARK: Calls
 
-    /// A call's argument: any value, or a texture parameter or module
-    /// texture by name, handed on as its handle so the callee is compiled
-    /// for that texture.
-    private func emitArgument(_ e: Expression) throws -> Value {
-        if case .name(let n) = e, lookupLocal(n.id) == nil {
-            if case .texture? = lookupHandle(n.id) {
-                return Value(id: 0, type: lookupHandle(n.id)!)
-            }
-        }
-        return try emitExpression(e)
-    }
-
     private func emitCall(_ c: Call) throws -> Value {
         if case .name(let n) = c.fun, let type = program.structs[n.id] {
             return try constructStruct(type, c, line: c.lineno)
         }
-        guard c.keywords.isEmpty else {
-            throw PySpirvError("keyword arguments are not supported in shader calls", line: c.lineno)
+        func refuseKeywords(_ name: String) throws {
+            guard c.keywords.isEmpty else {
+                throw PySpirvError("`\(name)` takes no keyword arguments; the module's own functions and classes do", line: c.lineno)
+            }
         }
         // (lambda x: ...)(3)
         if case .lambda(let l) = c.fun {
+            try refuseKeywords("lambda")
             let args = try c.args.map { try emitArgument($0) }
             return try compiler.callLambda(LambdaTemplate(name: "<lambda>", lambda: l, line: l.lineno), args: args, from: self, line: c.lineno)
         }
@@ -893,7 +890,16 @@ extension FunctionEmitter {
             throw PySpirvError("unsupported call target", line: c.lineno)
         }
 
-        let args = try c.args.map { try emitArgument($0) }
+        // `f(x)` for a parameter `f` that holds a function.
+        if case .callable(let held?, let parameters, let returns)? = lookupHandle(name) {
+            return try callCallable(name, holding: held, takes: parameters, returns: returns, c)
+        }
+        if lookupHandle(name) == nil, ShaderType.named(name) == nil, let fn = program.functions[name] {
+            return try callUser(fn, try arguments(for: fn, c), line: c.lineno)
+        }
+        try refuseKeywords(name)
+        let isLambda = lookupHandle(name) == nil && ShaderType.named(name) == nil && program.lambdas[name] != nil
+        let args = try c.args.map { isLambda ? try emitArgument($0) : try emitArgument($0, for: .void) }
 
         // `t(p)` — sampling the texture parameter `t`, which shadows any
         // module-level name.
@@ -902,9 +908,6 @@ extension FunctionEmitter {
         }
         if let type = ShaderType.named(name) {
             return try construct(type, args, line: c.lineno)
-        }
-        if let fn = program.functions[name] {
-            return try callUser(fn, args, line: c.lineno)
         }
         if let lambda = program.lambdas[name] {
             return try compiler.callLambda(lambda, args: args, from: self, line: c.lineno)
@@ -967,34 +970,28 @@ extension FunctionEmitter {
         return emit(.opCompositeConstruct, type: type, values.map { $0!.id })
     }
 
-    private func callUser(_ fn: ShaderFunctionSignature, _ args: [Value], line: Int) throws -> Value {
+    func callUser(_ fn: ShaderFunctionSignature, _ args: [Value], line: Int) throws -> Value {
         guard fn.name != functionName else {
             throw PySpirvError("recursion is not allowed in shader code (`\(fn.name)` calls itself)", line: line)
         }
         guard !program.isEntry(fn.name) else {
             throw PySpirvError("`\(fn.name)` is the entry point and cannot be called", line: line)
         }
-        guard args.count == fn.params.count else {
-            throw PySpirvError("`\(fn.name)` takes \(fn.params.count) argument(s), got \(args.count)", line: line)
-        }
         var params = fn.params
         if fn.isGeneric {
             params = try zip(args, fn.params).map { arg, param in
-                guard let bound = ShaderProgram.bind(param.type, to: arg.type) else {
-                    throw PySpirvError("`\(fn.name)` parameter `\(param.name)` takes a `\(param.type)`, got `\(arg.type)`", line: line)
-                }
-                return (param.name, bound)
+                (param.name, try bind(param, of: fn, to: arg, line: line))
             }
         }
         var ids: [UInt32] = []
         for (arg, param) in zip(args, params) {
-            // A handle (array argument, list input, texture) is bound by the
-            // instance the function is compiled as; nothing is passed.
+            // A handle (array argument, list input, texture, function) is bound
+            // by the instance the function is compiled as; nothing is passed.
             if param.type.isHandle { continue }
             let v = try coerce(arg, to: param.type, line: line)
             ids.append(v.id)
         }
-        compiler.recordCall(from: functionName, to: fn.name)
+        compiler.recordCall(from: node, to: ShaderCompiler.node(of: fn, params: params))
         let target = fn.isGeneric ? try compiler.instantiate(fn, params: params) : fn.id
         return emit(.opFunctionCall, type: fn.returnType, [target] + ids)
     }

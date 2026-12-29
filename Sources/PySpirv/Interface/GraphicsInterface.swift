@@ -224,8 +224,8 @@ public struct GraphicsInterface: Sendable {
     /// Textures are in both stages' lists: the image is one module-level
     /// uniform, and either entry point may declare it.
     func parameterNames(vertex: Bool) -> [String] {
-        inputs.filter { vertex ? $0.value.inVertex : $0.value.inFragment }.keys.sorted()
-            + arguments.map(\.name) + textures.map(\.name)
-            + (vertex ? vertexAttributes.map(\.name) : [])
+        let attributes = vertex ? vertexAttributes.map(\.name) : []
+        return inputs.filter { vertex ? $0.value.inVertex : $0.value.inFragment }.keys.sorted()
+            + arguments.map(\.name) + textures.map(\.name).filter { !attributes.contains($0) } + attributes
     }
 }

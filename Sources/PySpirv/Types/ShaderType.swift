@@ -91,6 +91,11 @@ public indirect enum ShaderType: Hashable, Sendable, CustomStringConvertible {
     /// handed to it. Not a storable value: sampled with `t(p)`, measured
     /// with `t_size`, passed on to other functions.
     case texture(index: Int)
+    /// A function a parameter holds (`Callable[[float2], float]`): what it
+    /// takes and returns, and which one it is by name — nil for the
+    /// annotation itself, which each call binds to the function handed to it.
+    /// Not a storable value: called, or passed on to other functions.
+    case callable(to: String?, parameters: [ShaderType], returns: ShaderType)
 
     public static let bool: ShaderType = .scalar(.bool)
     public static let float: ShaderType = .scalar(.float(bits: 32))
@@ -184,14 +189,24 @@ public indirect enum ShaderType: Hashable, Sendable, CustomStringConvertible {
         return false
     }
 
-    /// A handle to a host resource the module names rather than a value it
-    /// holds: an array argument, the list input, a texture. A function
-    /// taking one is compiled once per resource handed to it.
+    /// A handle to something the module names rather than a value it holds:
+    /// an array argument, the list input, a texture, a function. A function
+    /// taking one is compiled once per handle handed to it.
     public var isHandle: Bool {
         switch self {
-        case .floatArray, .inputList, .texture: return true
+        case .floatArray, .inputList, .texture, .callable: return true
         default: return false
         }
+    }
+
+    var isTexture: Bool {
+        if case .texture = self { return true }
+        return false
+    }
+
+    var isCallable: Bool {
+        if case .callable = self { return true }
+        return false
     }
 
     /// The Python-facing names of the argument array types, `FloatArray` and
@@ -246,6 +261,7 @@ public indirect enum ShaderType: Hashable, Sendable, CustomStringConvertible {
         case .floatArray(_, let element): return Self.argumentArrayNames.first { $0.element == element }?.name ?? "\(element)Array"
         case .inputList(let element): return "list[\(element)]"
         case .texture: return "Texture"
+        case .callable(_, let p, let r): return "Callable[[\(p.map(\.description).joined(separator: ", "))], \(r)]"
         }
     }
 
@@ -295,6 +311,7 @@ public indirect enum ShaderType: Hashable, Sendable, CustomStringConvertible {
         case (.floatArray(let a, let ae), .floatArray(let b, let be)): return a == b && ae == be
         case (.inputList(let a), .inputList(let b)): return a == b
         case (.texture(let a), .texture(let b)): return a == b
+        case (.callable(let a, let ap, let ar), .callable(let b, let bp, let br)): return a == b && ap == bp && ar == br
         default: return false
         }
     }
@@ -318,6 +335,7 @@ public indirect enum ShaderType: Hashable, Sendable, CustomStringConvertible {
         case .floatArray(let i, let element): hasher.combine(9); hasher.combine(i); hasher.combine(element)
         case .inputList(let element): hasher.combine(13); hasher.combine(element)
         case .texture(let index): hasher.combine(14); hasher.combine(index)
+        case .callable(let to, let p, let r): hasher.combine(15); hasher.combine(to); hasher.combine(p); hasher.combine(r)
         }
     }
 }

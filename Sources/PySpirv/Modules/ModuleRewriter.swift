@@ -172,6 +172,7 @@ struct ModuleRewriter {
         args.posonlyArgs = try args.posonlyArgs.map(annotate)
         args.args = try args.args.map(annotate)
         args.kwonlyArgs = try args.kwonlyArgs.map(annotate)
+        args.defaults = try args.defaults.map { try expr($0, []) }
         return args
     }
 

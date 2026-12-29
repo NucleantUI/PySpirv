@@ -59,7 +59,9 @@ extension ShaderTarget {
             return nil
         }.first
         guard let stage else { return self }
-        let provided = Swift.Set(i.parameterNames(vertex: true))
+        // A texture is no reason against an attribute of its name: the one is
+        // sampled where a parameter is annotated `Texture`, and this one is not.
+        let provided = Swift.Set(i.parameterNames(vertex: true)).subtracting(i.textures.map(\.name))
         for arg in stage.args.posonlyArgs + stage.args.args where !provided.contains(arg.arg) {
             guard let annotation = arg.annotation,
                   let type = try? ShaderProgram.resolveType(annotation, line: stage.lineno),

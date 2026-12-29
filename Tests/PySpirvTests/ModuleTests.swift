@@ -443,4 +443,99 @@ struct ModuleDiscoveryTests {
         #expect(throws: PySpirvError.self) { try PySpirv.compile(contentsOf: shader, target: .nucleant, modules: other.path) }
         _ = try PySpirv.compile(contentsOf: shader, target: .nucleant, modules: site)
     }
+
+    // MARK: A stage out of a module
+
+    static let lib = """
+    from pyspirv import *
+
+    HALF = 0.5
+
+    class Placement:
+        view_projection: float4x4
+
+    class Seen:
+        position: float4
+        uv: float2
+
+    def scaled(p: float3) -> float3:
+        return p * HALF
+
+    def vertex(position: float3, texcoord: float2, placement: Placement) -> Seen:
+        return Seen(placement.view_projection * float4(scaled(position), 1.0), texcoord)
+
+    def fragment(s: Seen, tint: Texture) -> float4:
+        return tint(s.uv)
+    """
+
+    private func compileStages(_ source: String, _ sources: [String: String] = ["lib": Self.lib]) throws -> CompiledShader {
+        let shader = try PySpirv.compile(source, target: .nucleantUIGraphics, sourceFile: "mat.py", searching: ShaderModules(sources: sources))
+        #expect(try Tools.validate(shader) ?? "" == "")
+        return shader
+    }
+
+    @Test("a stage imported by name is the module's own", arguments: [
+        "from lib import Seen, vertex\n",
+        "from lib import *\n",
+        "from lib import Seen, vertex as vertex\n",
+        "import lib\nfrom lib import vertex\nfrom lib import Seen\n",
+    ])
+    func importedStage(_ imports: String) throws {
+        let shader = try compileStages(imports + "\ndef fragment(s: Seen, albedo: Texture) -> float4:\n    return albedo(s.uv) * float4(0.5)\n")
+        #expect(shader.vertexEntryPoint == "vertex_main")
+        #expect(shader.vertexAttributes.map(\.name) == ["position", "texcoord"])
+        #expect(shader.classInputs.map(\.className) == ["lib.Placement"])
+        // `lib.fragment` stays out: the module has its own, also beside `*`.
+        let all = names(SpirvWords(words: shader.spirv))
+        #expect(all.contains("uTex_albedo") && !all.contains("uTex_tint"))
+        #expect(strings(SpirvWords(words: shader.spirv)).contains("lib.py"), "its lines are the library's")
+    }
+
+    @Test("both stages, one under another name, one through a package, and a single-stage target's `main`")
+    func importedStages() throws {
+        let both = try compileStages("from lib import vertex, fragment\n")
+        #expect(names(SpirvWords(words: both.spirv)).contains("uTex_tint"))
+        _ = try compileStages("from lib import Seen, vertex_lit as vertex\n\ndef fragment(uv: float2) -> float4:\n    return float4(uv, 0.0, 1.0)\n",
+                              ["lib": Self.lib.replacingOccurrences(of: "def vertex(", with: "def vertex_lit(")])
+        _ = try compileStages("from kit import vertex, fragment\n", ["kit": "from .lib import vertex, fragment\n", "kit.lib": Self.lib])
+        try compileModules("from lib import main\n", ["lib": "def main(uv: float2) -> float4:\n    return float4(uv, 0.0, 1.0)\n"])
+    }
+
+    @Test("an error in an imported stage is at its line in its file")
+    func importedStageErrors() {
+        func expectError(_ lib: String, _ needle: String, line: Int, sourceLocation: SourceLocation = #_sourceLocation) {
+            do {
+                _ = try compileStages("from lib import vertex\n\ndef fragment(uv: float2) -> float4:\n    return float4(1.0)\n", ["lib": lib])
+                Issue.record("expected an error", sourceLocation: sourceLocation)
+            } catch let error as PySpirvError {
+                #expect(error.message.contains(needle) && error.file == "lib.py" && error.line == line, "got: \(error)", sourceLocation: sourceLocation)
+            } catch {
+                Issue.record("unexpected \(error)", sourceLocation: sourceLocation)
+            }
+        }
+        expectError(Self.lib.replacingOccurrences(of: "scaled(position)", with: "scaled(positoin)"), "`positoin` is not defined", line: 16)
+        expectError(Self.lib.replacingOccurrences(of: "position: float4", with: "position: float3"), "is the position and must be a `float4`", line: 15)
+        // Not a function, so not a stage.
+        #expect(throws: PySpirvError.self) { try compileStages("from lib import HALF as vertex\n\ndef fragment(uv: float2) -> float4:\n    return float4(1.0)\n") }
+    }
+
+    @Test("a module's function takes its own names for default values, and functions of the shader")
+    func importedCalls() throws {
+        let words = try compileModules("""
+        from lib import walked
+
+        def dents(p: float2) -> float:
+            return p.x
+
+        def main(uv: float2) -> float4:
+            return float4(walked(dents, uv) + walked(lambda p: p.y, uv, k=2.0))
+        """, ["lib": """
+        K = 0.125
+
+        def walked(height: Callable[[float2], float], p: float2, k: float = K) -> float:
+            return height(p) * k
+        """])
+        #expect(words.scalarConstants.contains(Float(0.125).bitPattern))
+        #expect(names(words).contains("lib.walked") && names(words).contains("lib.walked_2"))
+    }
 }

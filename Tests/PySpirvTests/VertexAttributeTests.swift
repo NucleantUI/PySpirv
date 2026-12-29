@@ -209,4 +209,71 @@ struct VertexAttributeTests {
             Issue.record("unexpected \(error)", sourceLocation: sourceLocation)
         }
     }
+
+    // MARK: Names shared with textures
+
+    @Test("a texture may have the name of an attribute, a varying or both")
+    func sharedNames() throws {
+        let source = { (field: String) in
+            """
+            class Seen:
+                position: float4
+                uv: float2
+                \(field): float3
+
+            def vertex(position: float3, normal: float3, uv: float2) -> Seen:
+                return Seen(float4(position, 1.0), uv, normal * 2.0)
+
+            def bumped(t: Texture, p: float2) -> float3:
+                return t(p).rgb * 2.0 - 1.0
+
+            def fragment(s: Seen, normal: Texture) -> float4:
+                return float4(bumped(normal, s.uv) + normal(s.uv).rgb * s.\(field), 1.0)
+            """
+        }
+        for field in ["lean", "normal"] {
+            let shader = try PySpirv.compile(source(field), target: .nucleantUIGraphics)
+            #expect(try Tools.validate(shader) ?? "" == "")
+            #expect(shader.vertexAttributes.map(\.name) == ["position", "normal", "uv"])
+            #expect(reflected(shader).map(\.name) == ["position", "normal", "uv"])
+            #expect(SpirvWords(words: shader.spirv).count(.opImageSampleExplicitLod) == 2)
+        }
+        // By name, the varying is still what an annotation that is no texture asks for.
+        let byName = source("normal").replacingOccurrences(of: "s: Seen, normal: Texture", with: "s: Seen, normal: float3")
+            .replacingOccurrences(of: "bumped(normal, s.uv) + normal(s.uv).rgb * s.normal", with: "normal")
+        #expect(try Tools.validate(PySpirv.compile(byName, target: .nucleantUIGraphics)) ?? "" == "")
+    }
+
+    @Test("a texture both stages take is one, and an attribute of its name is refused only where it is not")
+    func sharedTexture() throws {
+        let shader = try PySpirv.compile("""
+        class Seen:
+            position: float4
+            uv: float2
+
+        def vertex(position: float3, uv: float2, height: Texture) -> Seen:
+            return Seen(float4(position + float3(0.0, 0.0, height(uv).x), 1.0), uv)
+
+        def fragment(s: Seen, height: Texture) -> float4:
+            return height(s.uv)
+        """, target: .nucleantUIGraphics)
+        #expect(try Tools.validate(shader) ?? "" == "")
+        #expect(shader.vertexAttributes.map(\.name) == ["position", "uv"])
+    }
+
+    @Test("OpenGL ES 2 has one name for both")
+    func gles2SharedNames() {
+        let source = """
+        class Seen:
+            position: float4
+            uv: float2
+
+        def vertex(position: float2, texcoord: float2, normal: float3) -> Seen:
+            return Seen(float4(position, normal.x, 1.0), texcoord)
+
+        def fragment(s: Seen, normal: Texture) -> float4:
+            return normal(s.uv)
+        """
+        #expect { try PySpirv.compileGLES2(source, target: .nucleantUIGraphics) } throws: { "\($0)".contains("is a vertex attribute and a texture") }
+    }
 }

@@ -17,12 +17,30 @@ def checker(p: float2, size: float) -> bool:
 ```
 
 Arguments convert on the way in like assignments do (int → float, scalar →
-vector). There is no recursion (SPIR-V forbids it), no keyword arguments
-(except when [constructing a class](classes.md)) and no default values. The
-only decorators are `@inline` and `@noinline`, hints to the driver
-(`OpFunction`'s `Inline` / `DontInline`) that change nothing a shader
-computes. The entry point's inputs are not globals: a helper that needs
+vector). There is no recursion (SPIR-V forbids it). The only decorators are
+`@inline` and `@noinline`, hints to the driver (`OpFunction`'s `Inline` /
+`DontInline`) that change nothing a shader computes. The entry point's inputs are not globals: a helper that needs
 `time` takes it as a parameter.
+
+## Default values and keyword arguments
+
+A parameter can have a default value, and a call can name its arguments:
+
+```py
+LEAST = 0.1
+
+def light(n: float3, towards: float3 = float3(0.0, 0.0, 1.0), least: float = LEAST) -> float:
+    return max(dot(normalize(n), towards), least)
+
+light(n)
+light(n, least=0.3)
+```
+
+A default value is a constant expression, and reads the module's names, not
+the caller's. The entry points' parameters have none, as the host gives them.
+Builtins and lambdas take their arguments by position.
+
+A name is one function: a second `def` of it is an error.
 
 ## Several results
 
@@ -75,6 +93,43 @@ total = lambda w: w[0] + w[1]
 def main(uv: float2, a: Texture, b: Texture, weights: FloatArray) -> float4:
     return blur(a, uv) * total(weights) + blur(b, uv)
 ```
+
+## Functions as arguments
+
+A parameter annotated `Callable[[...], ...]` takes a function: what it takes,
+then what it returns.
+
+```py
+def dents(at: float2) -> float:
+    return 0.5 + 0.5 * sin(at.x * 40.0)
+
+def walked(height: Callable[[float2], float], uv: float2, way: float2) -> float2:
+    at = uv
+    under = 0.0
+    for taken in range(16):
+        if 1.0 - height(at) <= under:
+            break
+        at += way / 16.0
+        under += 1.0 / 16.0
+    return at
+
+def main(uv: float2, heights: Texture) -> float4:
+    a = walked(dents, uv, float2(0.1, 0.0))
+    b = walked(lambda p: heights(p).x, uv, float2(0.1, 0.0))
+    return float4(a, b)
+```
+
+It can be handed any function of the module or of an imported one, a lambda,
+or a parameter that holds a function itself. Its types have to be the ones
+asked for; what a lambda returns is converted.
+
+SPIR-V has no function values, so `walked` is compiled once per function it is
+handed, and each call in it is a plain call of that function. This is settled
+when the shader is compiled: a function cannot be stored, returned or picked at
+run time. A lambda handed over can read the module's names and the entry
+points' textures, but not the variables of the function it is written in.
+
+A builtin is handed over in a lambda: `lambda x: sin(x)`.
 
 ## Module constants
 

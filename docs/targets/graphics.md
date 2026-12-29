@@ -60,7 +60,9 @@ binding 3, and named [textures](compute.md#textures) at 4 and up. A texture
 is one uniform that either stage may declare: the `Texture` parameters of
 both stages are one set, bound in the order their names first appear, the
 vertex stage's first. The first class input is at binding 3, the others
-[after the textures](compute.md#several-class-inputs).
+[after the textures](compute.md#several-class-inputs). A texture may have the
+name of a vertex attribute or a varying, `normal` for a normal map: the
+annotation says which one a parameter is.
 
 `discard()` and the derivatives (`dfdx`, `dfdy`, `fwidth`) work in
 `fragment` and in any function it calls. Where `vertex` reaches one, it is an

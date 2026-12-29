@@ -75,9 +75,11 @@ final class ModuleLinker {
     }
 
     /// The shader with every definition it uses from other modules added
-    /// before its own statements and its module imports removed. A shader
-    /// that imports nothing besides `pyspirv` comes back as it is.
-    func link(_ module: Module) throws -> Module {
+    /// before its own statements and its module imports removed. An entry
+    /// point it imports by name, and does not define, is that module's:
+    /// `from lib import vertex`. A shader that imports nothing besides
+    /// `pyspirv` comes back as it is.
+    func link(_ module: Module, entryPoints: [String] = []) throws -> Module {
         let body = module.body
         guard body.contains(where: Self.importsOtherModule) else { return module }
 
@@ -102,6 +104,14 @@ final class ModuleLinker {
                 let rewritten = try rewriter.topLevel(stmt, renamedTo: nil)
                 output.append(rewritten)
             }
+        }
+        for name in entryPoints where main.definitions[name] == nil {
+            guard case .symbol(let m, let original)? = try resolve(name, in: main, line: 1),
+                  case .functionDef? = m.definitions[original] else { continue }
+            origins[name] = m.file
+            output.append(try PySpirvError.attributing(to: m.file) {
+                try ModuleRewriter(linker: self, module: m).topLevel(m.definitions[original]!, renamedTo: name)
+            })
         }
         return .module(output)
     }

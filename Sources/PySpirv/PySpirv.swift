@@ -93,7 +93,7 @@ public func compile(contentsOf file: URL, target: ShaderTarget, modules: String?
 
 func compile(_ source: String, target: ShaderTarget, sourceFile: String?, searching modules: ShaderModules) throws -> CompiledShader {
     let linker = ModuleLinker(modules: modules)
-    let module = try linker.link(parse(source))
+    let module = try linker.link(parse(source), entryPoints: target.entryPoints)
     let target = target.inferringTextures(from: module).inferringVertexAttributes(from: module)
     let program = try ShaderProgram(module: module, target: target, origins: linker.origins)
     let compiler = ShaderCompiler(program: program, sourceFile: sourceFile)

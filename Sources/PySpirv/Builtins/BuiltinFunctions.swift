@@ -307,7 +307,7 @@ extension FunctionEmitter {
     private func requireFragment(_ name: String, _ line: Int) throws {
         switch program.target {
         case .fragment: return
-        case .graphics: compiler.recordFragmentOnly(name, in: functionName, line: line, file: sourceFile)
+        case .graphics: compiler.recordFragmentOnly(name, in: node, line: line, file: sourceFile)
         case .computeImage:
             throw PySpirvError("\(name)() is only available in the fragment target and the graphics target's fragment stage (a compute shader has no derivatives); return the value without it", line: line)
         }
