@@ -87,9 +87,15 @@ final class GLES2Build {
                         }
                     }
                 }
+                if case .graphics(let i) = program.target, name == i.fragmentEntryPoint, let depth = program.fragmentDepth {
+                    throw PySpirvError("`\(name)` writes `\(depth.rawValue)`: OpenGL ES 2 cannot write a fragment's depth", line: line)
+                }
                 if case .graphics(let i) = program.target, name == i.vertexEntryPoint, case .structure(let cls, let members) = fn.returnType {
                     for attribute in i.vertexAttributes where !attribute.type.isFloat && fn.params.contains(where: { $0.name == attribute.name }) {
                         throw PySpirvError("vertex attribute `\(attribute.name)` is a `\(attribute.type)`: OpenGL ES 2 attributes are floats and vectors of them", line: line)
+                    }
+                    for attribute in i.vertexAttributes where i.textures.contains(where: { $0.name == attribute.name }) {
+                        throw PySpirvError("`\(attribute.name)` is a vertex attribute and a texture: OpenGL ES 2 output names both in one program, which cannot hold two of a name", line: line)
                     }
                     for (field, type) in members.dropFirst() where !type.isFloat {
                         throw PySpirvError("varying `\(field)` of `\(cls)` is a `\(type)`: OpenGL ES 2 interpolates only floats, vectors and matrices of them", line: line)

@@ -25,6 +25,10 @@ stops the build with ``file:line: error: …`` and the line of code.
 
 The compiler is PySpirv's own, as WebAssembly (``pyspirv.wasm``), run with
 wasmtime, which the backend asks the build frontend for.
+
+Outside a build, ``pyspirv_builder.compile("look.py", target="graphics")``
+compiles one shader to SPIR-V, and ``python -m pyspirv_builder look.py`` does
+from a command line. They need ``pyspirv[compiler]``, which brings wasmtime.
 """
 
 from __future__ import annotations
@@ -34,16 +38,33 @@ import tomllib
 from pathlib import Path
 
 from . import _compiler, _config, _dist, _modules
+from ._compile import (
+    CompiledShader,
+    CompileError,
+    ShaderClassInput,
+    ShaderTexture,
+    ShaderVertexAttribute,
+    compile,
+    compile_source,
+)
 
 __all__ = [
+    "CompileError",
+    "CompiledShader",
+    "ShaderClassInput",
+    "ShaderTexture",
+    "ShaderVertexAttribute",
     "build_editable",
     "build_sdist",
     "build_wheel",
+    "compile",
+    "compile_source",
     "get_requires_for_build_editable",
     "get_requires_for_build_sdist",
     "get_requires_for_build_wheel",
 ]
 
+#: Also the ``compiler`` extra in PySpirv's pyproject.toml.
 WASMTIME = "wasmtime>=25"
 
 
@@ -119,7 +140,7 @@ def compile_shaders(root: Path, config: _config.Config) -> dict[Path, bytes]:
         if not source.is_file():
             raise ShaderBuildError(f"{config.origin} [{section.name}]: source `{section.source}` does not exist")
         text = source.read_text(encoding="utf-8")
-        modules = _modules.collect(source, site)
+        modules = _modules.ModuleFinder(text, source, site).sources
         try:
             data, vertex = compiler.compile(text, section.options(), modules)
         except _compiler.CompileError as error:

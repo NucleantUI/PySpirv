@@ -13,6 +13,9 @@
 //      def vertex(vertex_index: int, instance_index: int) -> Varyings: ...
 //      def fragment(uv: float2, time: float) -> float4: ...
 //
+//  A field `point_size` is also the size of the point a vertex draws, and
+//  `fragment` may return a class to write its depth (`StageOutputs`).
+//
 //  The vertex stage reads the host's vertex buffers through its attributes,
 //  the parameters that are nothing else (`ShaderVertexAttribute`); one that
 //  has none is driven by `vertex_index` / `instance_index` alone. Everything
@@ -50,6 +53,8 @@ public struct GraphicsInterface: Sendable {
         case pixel
         /// `bool` — `gl_FrontFacing`.
         case frontFacing
+        /// `float2` in [0, 1] across the point drawn (`gl_PointCoord`), y-up.
+        case pointCoord
 
         // Either stage, from the `Uniforms` block.
         /// `float` seconds.
@@ -67,7 +72,7 @@ public struct GraphicsInterface: Sendable {
 
         var type: ShaderType {
             switch self {
-            case .uv, .fragCoord, .resolution, .mouse, .mouseClick, .texcoordAttribute: return .float(2)
+            case .uv, .fragCoord, .pointCoord, .resolution, .mouse, .mouseClick, .texcoordAttribute: return .float(2)
             case .positionAttribute(let size): return .float(size)
             case .colorAttribute: return .float(4)
             case .pixel: return .int(2)
@@ -79,7 +84,7 @@ public struct GraphicsInterface: Sendable {
 
         var inVertex: Bool {
             switch self {
-            case .uv, .fragCoord, .pixel, .frontFacing: return false
+            case .uv, .fragCoord, .pixel, .frontFacing, .pointCoord: return false
             default: return true
             }
         }
@@ -174,6 +179,7 @@ public struct GraphicsInterface: Sendable {
         "frag_coord": .fragCoord,
         "pixel": .pixel,
         "front_facing": .frontFacing,
+        "point_coord": .pointCoord,
         "time": .time,
         "time_delta": .timeDelta,
         "frame": .frame,
@@ -218,8 +224,8 @@ public struct GraphicsInterface: Sendable {
     /// Textures are in both stages' lists: the image is one module-level
     /// uniform, and either entry point may declare it.
     func parameterNames(vertex: Bool) -> [String] {
-        inputs.filter { vertex ? $0.value.inVertex : $0.value.inFragment }.keys.sorted()
-            + arguments.map(\.name) + textures.map(\.name)
-            + (vertex ? vertexAttributes.map(\.name) : [])
+        let attributes = vertex ? vertexAttributes.map(\.name) : []
+        return inputs.filter { vertex ? $0.value.inVertex : $0.value.inFragment }.keys.sorted()
+            + arguments.map(\.name) + textures.map(\.name).filter { !attributes.contains($0) } + attributes
     }
 }

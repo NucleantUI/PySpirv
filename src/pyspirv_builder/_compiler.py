@@ -7,9 +7,9 @@ another build of it.
 
 from __future__ import annotations
 
+import json
 import os
 import re
-from dataclasses import dataclass
 from pathlib import Path
 
 WASM_NAME = "pyspirv.wasm"
@@ -17,14 +17,26 @@ WASM_NAME = "pyspirv.wasm"
 _LOCATED = re.compile(r"^(?:(?P<file>[^\n]+?), )?line (?P<line>\d+): (?P<message>.*)$", re.DOTALL)
 
 
-@dataclass
 class CompileError(Exception):
     """A shader that does not compile: the message, and where."""
 
     message: str
-    line: int | None = None
-    #: The imported module's file the line is in; None for the shader itself.
-    file: str | None = None
+    #: The line, from 1; None when the error has no line of its own.
+    line: int | None
+    #: The file the line is in: the shader's, or that of a module it imports.
+    #: None for a shader that is not from a file.
+    file: str | None
+
+    def __init__(self, message: str, line: int | None = None, file: str | None = None):
+        super().__init__(message, line, file)
+        self.message = message
+        self.line = line
+        self.file = file
+
+    def __str__(self) -> str:
+        if self.file is None:
+            return self.message if self.line is None else f"line {self.line}: {self.message}"
+        return f"{self.file}: {self.message}" if self.line is None else f"{self.file}:{self.line}: {self.message}"
 
     @classmethod
     def parse(cls, text: str) -> CompileError:
@@ -49,8 +61,12 @@ class Compiler:
     """One instance of the compiler; compiles any number of shaders, one at a time."""
 
     def __init__(self, path: Path | None = None):
-        import wasmtime
+        try:
+            import wasmtime
+        except ImportError as error:
+            raise ImportError("PySpirv's compiler runs on wasmtime: install `pyspirv[compiler]`") from error
 
+        self._stopped = (wasmtime.Trap, wasmtime.WasmtimeError)
         config = wasmtime.Config()
         try:
             config.cache = True   # the compiled machine code, reused by the next build
@@ -67,6 +83,8 @@ class Compiler:
         self._exports = exports
         self._memory = exports["memory"]
         exports["_initialize"](self._store)
+        #: False once the compiler has stopped halfway: its memory is not to be trusted after that.
+        self.is_usable = True
 
     def _call(self, name: str, *args):
         return self._exports[name](self._store, *args)
@@ -83,7 +101,8 @@ class Compiler:
         and for gles2 without ``single-file`` the vertex stage too (else ``b""``),
         the first being the fragment stage.
 
-        Raises CompileError with the compiler's message and line.
+        Raises CompileError with the compiler's message and line; its file is
+        None for the shader itself, and for a module the name it goes by.
         """
         self._call("pyspirv_clear_modules")
         for name, text in modules.items():
@@ -94,7 +113,13 @@ class Compiler:
             self._free(t, len(text_bytes))
         source_bytes, option_bytes = source.encode(), options.encode()
         s, o = self._put(source_bytes), self._put(option_bytes)
-        failed = self._call("pyspirv_compile", s, len(source_bytes), o, len(option_bytes))
+        try:
+            failed = self._call("pyspirv_compile", s, len(source_bytes), o, len(option_bytes))
+        except self._stopped as error:
+            self.is_usable = False
+            raise CompileError(
+                "the compiler stopped on this shader; please report it at https://github.com/NucleantUI/PySpirv/issues"
+            ) from error
         self._free(s, len(source_bytes))
         self._free(o, len(option_bytes))
         pointer, length = self._call("pyspirv_result_ptr"), self._call("pyspirv_result_len")
@@ -105,11 +130,24 @@ class Compiler:
         return result, self._vertex_stage()
 
     def _vertex_stage(self) -> bytes:
-        length = self._call("pyspirv_vertex_stage", 0, 0)
+        return self._copied("pyspirv_vertex_stage")
+
+    def entry_points(self) -> tuple[str, str | None]:
+        """Of the last SPIR-V compiled: its entry point's name, and for the
+        graphics target the vertex stage's, the first being the fragment stage's."""
+        return self._copied("pyspirv_entry_point").decode(), self._copied("pyspirv_vertex_entry_point").decode() or None
+
+    def interface(self) -> dict[str, list[dict]]:
+        """What the last SPIR-V compiled reads (see ``pyspirv_interface`` in PySpirvWasm's Exports.swift)."""
+        return json.loads(self._copied("pyspirv_interface"))
+
+    def _copied(self, export: str) -> bytes:
+        """What an export that copies into the caller's memory has to give."""
+        length = self._call(export, 0, 0)
         if not length:
             return b""
         pointer = self._call("pyspirv_alloc", length)
-        self._call("pyspirv_vertex_stage", pointer, length)
+        self._call(export, pointer, length)
         data = bytes(self._memory.read(self._store, pointer, pointer + length))
         self._free(pointer, length)
         return data

@@ -24,6 +24,11 @@ final class ShaderCompiler {
     /// arguments, by name and parameter types; and how many each has.
     private var genericInstances: [GenericKey: SpirvId] = [:]
     private var genericCounts: [String: Int] = [:]
+    /// The function each node of the call graph is an instance of, by the node's name.
+    private var nodeFunctions: [String: String] = [:]
+    /// Lambdas written as arguments, by the name `register` gave them, with
+    /// their file and the names of the function around them.
+    private var handedOver: [String: (template: LambdaTemplate, file: String?, outerNames: Swift.Set<String>)] = [:]
 
     /// Compute-target resources, created on first use.
     private var contentImage: SpirvId?
@@ -68,7 +73,8 @@ final class ShaderCompiler {
 
         for name in program.functionOrder where !program.functions[name]!.isGeneric {
             let fn = program.functions[name]!
-            let forwards = program.entry(named: name)?.forwardsColor ?? false
+            // A color to forward is no class with a depth in it.
+            let forwards = (program.entry(named: name)?.forwardsColor ?? false) && fn.returnType == .float(4)
             let file = program.origin(of: name)
             let emitter = FunctionEmitter(
                 compiler: self,
@@ -350,13 +356,17 @@ final class ShaderCompiler {
         guard case .structure(_, let members) = vertex.returnType else { preconditionFailure() }
         let varyings = Array(members.dropFirst())
         let uniforms = uniformsBlock(set: interface.descriptorSet, binding: interface.uniformBinding)
+        func builtIn(_ b: SpirvBuiltIn, type: ShaderType, storage: SpirvStorageClass = .input, name: String, into list: inout [SpirvId]) -> SpirvId {
+            let v = builder.globalVariable(type: type, storage: storage, name: name)
+            builder.decorate(v, .builtIn, [b.rawValue])
+            list.append(v)
+            return v
+        }
 
         // MARK: Vertex
 
         var vertexInterface: [SpirvId] = []
-        let position = builder.globalVariable(type: .float(4), storage: .output, name: "gl_Position")
-        builder.decorate(position, .builtIn, [SpirvBuiltIn.position.rawValue])
-        vertexInterface.append(position)
+        let position = builtIn(.position, type: .float(4), storage: .output, name: "gl_Position", into: &vertexInterface)
 
         var outputs: [SpirvId] = []
         for (location, (name, type)) in varyings.enumerated() {
@@ -368,20 +378,18 @@ final class ShaderCompiler {
             outputs.append(v)
             vertexInterface.append(v)
         }
+        var pointSize: SpirvId?
+        if varyings.contains(where: { $0.0 == ShaderProgram.pointSizeField }) {
+            pointSize = builtIn(.pointSize, type: .float, storage: .output, name: "gl_PointSize", into: &vertexInterface)
+        }
 
         var vertexIndex: SpirvId?
         var instanceIndex: SpirvId?
-        func builtIn(_ b: SpirvBuiltIn, type: ShaderType, name: String, into list: inout [SpirvId]) -> SpirvId {
-            let v = builder.globalVariable(type: type, storage: .input, name: name)
-            builder.decorate(v, .builtIn, [b.rawValue])
-            list.append(v)
-            return v
-        }
         // The host's vertex buffers, one location per attribute, under its
         // Python name so a host can match them by reflection.
         var attributes: [String: SpirvId] = [:]
         for param in vertex.params {
-            if let attribute = interface.vertexAttributes.first(where: { $0.name == param.name }) {
+            if !param.type.isTexture, let attribute = interface.vertexAttributes.first(where: { $0.name == param.name }) {
                 let v = builder.globalVariable(type: attribute.type, storage: .input, name: attribute.name)
                 builder.decorate(v, .location, [UInt32(attribute.location)])
                 attributes[attribute.name] = v
@@ -411,6 +419,8 @@ final class ShaderCompiler {
 
             var args: [SpirvId] = []
             for param in vertex.params {
+                // A handle: the sampler is a module-level uniform.
+                if param.type.isTexture { continue }
                 // First: an attribute may be called what a fragment input is (`uv`).
                 if let attribute = attributes[param.name] {
                     args.append(e.load(attribute, type: param.type).id)
@@ -425,7 +435,7 @@ final class ShaderCompiler {
                     case .resolution: value = resolution
                     case .mouse: value = self.flipped(mouseInfo, 0, 1, resolution: resolution, e)
                     case .mouseClick: value = self.flipped(mouseInfo, 2, 3, resolution: resolution, e)
-                    case .uv, .fragCoord, .pixel, .frontFacing:
+                    case .uv, .fragCoord, .pixel, .frontFacing, .pointCoord:
                         throw PySpirvError("`\(param.name)` is a fragment input, not available in `\(interface.vertexEntryPoint)`", line: vertexLine)
                     case .positionAttribute, .texcoordAttribute, .colorAttribute:
                         throw PySpirvError("`\(param.name)` is an input of OpenGL ES 2 output; in SPIR-V an attribute is one of `vertexAttributes`", line: vertexLine)
@@ -435,8 +445,6 @@ final class ShaderCompiler {
                     if let value = try self.argumentValue(interface.arguments[index], at: index, e, line: vertexLine) {
                         args.append(value.id)
                     }
-                } else if interface.textures.contains(where: { $0.name == param.name }) {
-                    continue   // a handle: the sampler is a module-level uniform
                 } else if let input = self.program.classInputs.first(where: { $0.type == param.type }) {
                     if let value = self.loadInput(input, e) { args.append(value.id) }
                 } else {
@@ -452,9 +460,10 @@ final class ShaderCompiler {
             let negated = e.emit(.opFNegate, type: .float, [y.id])
             let flipped = e.emit(.opCompositeInsert, type: .float(4), [negated.id, p.id, 1])
             e.store(position, flipped.id)
-            for (i, (_, type)) in varyings.enumerated() {
+            for (i, (name, type)) in varyings.enumerated() {
                 let member = e.emit(.opCompositeExtract, type: type, [result.id, UInt32(i + 1)])
                 e.store(outputs[i], member.id)
+                if let pointSize, name == ShaderProgram.pointSizeField { e.store(pointSize, member.id) }
             }
         }
 
@@ -464,13 +473,17 @@ final class ShaderCompiler {
         let color = builder.globalVariable(type: .float(4), storage: .output, name: "fragColor")
         builder.decorate(color, .location, [0])
         fragmentInterface.append(color)
+        var depth: SpirvId?
+        if program.fragmentDepth != nil {
+            depth = builtIn(.fragDepth, type: .float, storage: .output, name: "gl_FragDepth", into: &fragmentInterface)
+        }
 
         // A fragment taking the vertex stage's class reads every varying.
         let takesVaryings = fragment.params.contains { $0.type == vertex.returnType }
         var inputs: [String: SpirvId] = [:]
         var varyingInputs: [SpirvId] = []
         for (location, (name, type)) in varyings.enumerated()
-        where takesVaryings || fragment.params.contains(where: { $0.name == name }) {
+        where takesVaryings || fragment.params.contains(where: { $0.name == name && !$0.type.isTexture }) {
             let v = builder.globalVariable(type: type, storage: .input, name: "f_\(name)")
             builder.decorate(v, .location, [UInt32(location)])
             // Integers and booleans cannot be interpolated.
@@ -481,6 +494,7 @@ final class ShaderCompiler {
         }
         var fragCoordVar: SpirvId?
         var frontFacingVar: SpirvId?
+        var pointCoordVar: SpirvId?
         if takesVaryings {
             fragCoordVar = builtIn(.fragCoord, type: .float(4), name: "gl_FragCoord", into: &fragmentInterface)
         }
@@ -492,6 +506,8 @@ final class ShaderCompiler {
                 }
             case .frontFacing where frontFacingVar == nil:
                 frontFacingVar = builtIn(.frontFacing, type: .bool, name: "gl_FrontFacing", into: &fragmentInterface)
+            case .pointCoord where pointCoordVar == nil:
+                pointCoordVar = builtIn(.pointCoord, type: .float(2), name: "gl_PointCoord", into: &fragmentInterface)
             default:
                 break
             }
@@ -501,6 +517,9 @@ final class ShaderCompiler {
         builder.name(fragmentId, interface.fragmentStageName)
         builder.addEntryPoint(model: .fragment, function: fragmentId, name: interface.fragmentStageName, interface: fragmentInterface)
         builder.addExecutionMode(function: fragmentId, mode: .originUpperLeft)
+        for mode in program.fragmentDepth?.executionModes ?? [] {
+            builder.addExecutionMode(function: fragmentId, mode: mode)
+        }
 
         let fragmentLine = fragment.def.lineno
         let fragmentWrapper = FunctionEmitter(compiler: self, name: interface.fragmentEntryPoint, returnType: .void)
@@ -515,6 +534,8 @@ final class ShaderCompiler {
 
             var args: [SpirvId] = []
             for param in fragment.params {
+                // A handle: the sampler is a module-level uniform.
+                if param.type.isTexture { continue }
                 if param.type == vertex.returnType {
                     // The vertex stage's class again, its position the
                     // fragment's own (`gl_FragCoord`) and every other field
@@ -531,6 +552,7 @@ final class ShaderCompiler {
                     case .fragCoord: value = fragCoord
                     case .pixel: value = try e.convert(rawCoord, to: .int(2), line: fragmentLine)
                     case .frontFacing: value = e.load(frontFacingVar!, type: .bool)
+                    case .pointCoord: value = self.pointCoord(pointCoordVar!, e)
                     case .time: value = e.swizzle(timeInfo, [0])
                     case .timeDelta: value = e.swizzle(timeInfo, [1])
                     case .frame: value = try e.convert(e.swizzle(timeInfo, [2]), to: .int, line: fragmentLine)
@@ -545,8 +567,6 @@ final class ShaderCompiler {
                     if let value = try self.argumentValue(interface.arguments[index], at: index, e, line: fragmentLine) {
                         args.append(value.id)
                     }
-                } else if interface.textures.contains(where: { $0.name == param.name }) {
-                    continue   // a handle: the sampler is a module-level uniform
                 } else if let input = self.program.classInputs.first(where: { $0.type == param.type }) {
                     if let value = self.loadInput(input, e) { args.append(value.id) }
                 } else {
@@ -555,8 +575,23 @@ final class ShaderCompiler {
             }
 
             let result = e.emit(.opFunctionCall, type: fragment.returnType, [fragment.id] + args)
-            e.store(color, result.id)
+            self.storeFragment(result, color: color, depth: depth, e)
         }
+    }
+
+    /// What `fragment` returned: the color, or a class of it and perhaps the depth.
+    func storeFragment(_ result: Value, color: SpirvId, depth: SpirvId?, _ e: FunctionEmitter) {
+        guard case .structure = result.type else { return e.store(color, result.id) }
+        e.store(color, e.emit(.opCompositeExtract, type: .float(4), [result.id, 0]).id)
+        if let depth { e.store(depth, e.emit(.opCompositeExtract, type: .float, [result.id, 1]).id) }
+    }
+
+    /// Where in its point a fragment is: down from the top left as the GPU
+    /// has it, y-up in shader space like `uv`.
+    func pointCoord(_ variable: SpirvId, _ e: FunctionEmitter) -> Value {
+        let c = e.load(variable, type: .float(2))
+        let y = e.emit(.opFSub, type: .float, [builder.constant(float: 1), e.swizzle(c, [1]).id])
+        return e.emit(.opCompositeConstruct, type: .float(2), [e.swizzle(c, [0]).id, y.id])
     }
 
     // MARK: - Class input
@@ -747,8 +782,10 @@ final class ShaderCompiler {
             throw PySpirvError("`\(texture.name)` is sampled at a level of its own, which OpenGL ES 2 cannot do in a fragment stage: it picks the level itself, so `\(texture.name)(p)` reads the mipmaps there", line: line)
         }
         let image = textureGlobal(texture)
+        // A direction means the same texel whichever way up the faces are read.
+        let isFlipped = texture.isTopDown && texture.kind == .image
         var coordinate = coordinate
-        if texture.isTopDown {
+        if isFlipped {
             let px = e.swizzle(coordinate, [0]), py = e.swizzle(coordinate, [1])
             let fy = e.emit(.opFSub, type: .float, [e.builder.constant(float: 1), py.id])
             coordinate = e.emit(.opCompositeConstruct, type: .float(2), [px.id, fy.id])
@@ -762,23 +799,23 @@ final class ShaderCompiler {
         case .gradients(let dx, let dy):
             // Of the coordinate sampled: a flipped one's run the other way in y.
             let gradients = [dx, dy].map { d -> SpirvId in
-                guard texture.isTopDown else { return d.id }
+                guard isFlipped else { return d.id }
                 let y = e.emit(.opFNegate, type: .float, [e.swizzle(d, [1]).id])
                 return e.emit(.opCompositeConstruct, type: .float(2), [e.swizzle(d, [0]).id, y.id]).id
             }
             operands = [SpirvImageOperands.grad.rawValue] + gradients
         }
-        let sampled = e.load(image, type: .sampledImage(.sampled2D))
+        let sampled = e.load(image, type: .sampledImage(texture.kind.imageKind))
         return e.emit(.opImageSampleExplicitLod, type: .float(4), [sampled.id, coordinate.id] + operands)
     }
 
-    /// `a_size`: the texture's pixel size as an `int2`. A sampled image has
-    /// to be unwrapped (`OpImage`) and queried at a level
-    /// (`OpImageQuerySizeLod`), unlike the output storage image.
+    /// `a_size`: the texture's pixel size as an `int2`, a cube map's that of one
+    /// face. A sampled image has to be unwrapped (`OpImage`) and queried at a
+    /// level (`OpImageQuerySizeLod`), unlike the output storage image.
     func textureSize(_ texture: ShaderTexture, from e: FunctionEmitter, line: Int) throws -> Value {
         e.builder.require(.imageQuery)
-        let sampled = e.load(textureGlobal(texture), type: .sampledImage(.sampled2D))
-        let image = e.emit(.opImage, type: .image(.sampled2D), [sampled.id])
+        let sampled = e.load(textureGlobal(texture), type: .sampledImage(texture.kind.imageKind))
+        let image = e.emit(.opImage, type: .image(texture.kind.imageKind), [sampled.id])
         return e.emit(.opImageQuerySizeLod, type: .int(2), [image.id, e.builder.constant(int: 0)])
     }
 
@@ -790,11 +827,11 @@ final class ShaderCompiler {
         return try textureSize(texture, from: e, line: line)
     }
 
-    /// The `sampler2D` global for `texture`, made once per module.
+    /// The `sampler2D` or `samplerCube` global for `texture`, made once per module.
     private func textureGlobal(_ texture: ShaderTexture) -> SpirvId {
         if let existing = textureImages[texture.name] { return existing }
         let v = builder.globalVariable(
-            type: .sampledImage(.sampled2D),
+            type: .sampledImage(texture.kind.imageKind),
             storage: .uniformConstant,
             name: gles2 == nil ? "uTex_" + texture.name : texture.name
         )
@@ -825,31 +862,55 @@ final class ShaderCompiler {
         // alike but are different handles, each its own instance.
         let key = LambdaKey(name: template.name, line: template.line, types: args.map(\.type))
         let instance: (id: SpirvId, returnType: ShaderType, node: String)
+        let outer = handedOver[template.name]?.outerNames ?? []
         if let existing = lambdaInstances[key] {
             instance = existing
         } else {
             lambdaCounter += 1
             let id = builder.allocate()
-            let internalName = "\(template.name == "<lambda>" ? "lambda" : template.name)_\(lambdaCounter)"
+            let internalName = "\(template.name.hasPrefix("<lambda") ? "lambda" : template.name)_\(lambdaCounter)"
             builder.name(id, internalName)
             // Its name in the call graph is no Python name, so it is no function's.
             let node = "lambda \(internalName)"
-            let emitter = FunctionEmitter(compiler: self, name: node, returnType: .void, sourceFile: program.origin(of: template.name))
+            let emitter = FunctionEmitter(compiler: self, name: node, returnType: .void, sourceFile: handedOver[template.name]?.file ?? program.origin(of: template.name), outerNames: outer)
             let paramList = zip(params, args).map { (name: $0.arg, type: $1.type) }
-            let typed = try PySpirvError.attributing(to: program.origin(of: template.name)) {
+            let typed = try PySpirvError.attributing(to: handedOver[template.name]?.file ?? program.origin(of: template.name)) {
                 try emitter.emitLambda(id: id, params: paramList, body: template.lambda.body, line: template.line)
             }
             instance = (id, typed, node)
             lambdaInstances[key] = instance
         }
-        recordCall(from: caller.functionName, to: instance.node)
-        // A handle (array argument, list input, texture) is bound by the
-        // instance; nothing is passed.
+        recordCall(from: caller.node, to: instance.node)
+        // A handle (array argument, list input, texture, function) is bound
+        // by the instance; nothing is passed.
         let ids = args.filter { !$0.type.isHandle }.map(\.id)
         return caller.emit(.opFunctionCall, type: instance.returnType, [instance.id] + ids)
     }
 
-    // MARK: Functions taking lists
+    /// A lambda written as an argument (`walked(lambda p: ..., uv)`), so the
+    /// callee can call it by name: where it stands, which it is known by.
+    func register(_ lambda: Lambda, writtenIn e: FunctionEmitter) -> String {
+        let name = "<lambda \(e.sourceFile ?? ""):\(lambda.lineno):\(lambda.colOffset)>"
+        if handedOver[name] == nil {
+            handedOver[name] = (LambdaTemplate(name: name, lambda: lambda, line: lambda.lineno), e.sourceFile, e.ownNames)
+        }
+        return name
+    }
+
+    func lambda(named name: String) -> LambdaTemplate? { handedOver[name]?.template ?? program.lambdas[name] }
+
+    // MARK: Functions taking lists, textures or functions
+
+    /// `fn` in the call graph: its name, unless it takes functions. Then each
+    /// set of them is a function of its own: `warp(twice)`, where `twice` calls
+    /// `warp(noise)`, is no recursion.
+    static func node(of fn: ShaderFunctionSignature, params: [(name: String, type: ShaderType)]) -> String {
+        let held = params.compactMap { param -> String? in
+            if case .callable(let to, _, _) = param.type { return to }
+            return nil
+        }
+        return held.isEmpty ? fn.name : "\(fn.name)(\(held.joined(separator: ", ")))"
+    }
 
     /// `fn` compiled for `params` (its parameters with the lengths and arrays
     /// of one call's arguments), once per distinct set. Registered before its
@@ -865,7 +926,9 @@ final class ShaderCompiler {
         builder.name(id, count == 1 ? fn.name : "\(fn.name)_\(count)")
         genericInstances[key] = id
         let file = program.origin(of: fn.name)
-        let emitter = FunctionEmitter(compiler: self, name: fn.name, returnType: fn.returnType, sourceFile: file)
+        let node = Self.node(of: fn, params: params)
+        nodeFunctions[node] = fn.name
+        let emitter = FunctionEmitter(compiler: self, name: fn.name, returnType: fn.returnType, node: node, sourceFile: file)
         try PySpirvError.attributing(to: file) {
             try emitter.emitFunction(id: id, params: params, body: fn.def.body, control: fn.control, line: fn.def.lineno)
         }
@@ -930,7 +993,8 @@ final class ShaderCompiler {
             if done.contains(n) { return }
             if visiting.contains(n) {
                 let cycle = (path.drop(while: { $0 != n }) + [n]).joined(separator: " -> ")
-                throw PySpirvError("recursion is not allowed in shader code: \(cycle)", line: program.functions[n]?.def.lineno, file: program.origin(of: n))
+                let name = nodeFunctions[n] ?? n
+                throw PySpirvError("recursion is not allowed in shader code: \(cycle)", line: program.functions[name]?.def.lineno, file: program.origin(of: name))
             }
             visiting.insert(n)
             for m in callGraph[n] ?? [] { try visit(m, path: path + [n]) }

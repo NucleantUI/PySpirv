@@ -66,6 +66,7 @@ void main(void) {
 - **A `Texture` parameter** `a` is a `sampler2D a` uniform, read as stored
   unless `textures-top-down` flips it, as in SPIR-V. `a_size` is an `ivec2`
   uniform the app sets, since GLSL ES 1.00 cannot ask a texture its size.
+  A `TextureCube` is a `samplerCube`.
 - **`half`** is a `float`: GLSL ES writes precision as a qualifier, which
   desktop GLSL would not take. Every stage starts with
   `precision highp float` under `#ifdef GL_ES`.
@@ -177,6 +178,8 @@ rules these out. Each one is an error at its line:
 | fine and coarse derivatives | only `dFdx`, `dFdy`, `fwidth` |
 | array arguments (`FloatArray`), class and list inputs | uniforms have a fixed size, and there are no storage buffers |
 | a texture's level or gradients, `a(p, lod)`, `a(p, dx, dy)` | the GPU picks the level itself, so `a(p)` reads the mipmaps there |
+| [writing the depth](../targets/graphics.md#writing-the-depth) of a fragment | no `gl_FragDepth` |
+| a vertex attribute and a texture of one name | one program has one of each name |
 | `int` and `uint` vertex attributes | attributes are floats |
 | `vertex_index`, `instance_index` | no `gl_VertexID`, no instancing: take the vertex attributes, `position`, `texcoord`, `color` |
 | integer or bool varyings | only floats are interpolated |

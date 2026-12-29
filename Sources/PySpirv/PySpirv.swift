@@ -27,13 +27,17 @@ public struct CompiledShader: Sendable {
     /// The buffers the entry points read their class parameters from, each at
     /// its own binding, in the order they are declared.
     public let classInputs: [ShaderClassInput]
+    /// The images the entry points take as `Texture` parameters, each at its
+    /// own binding, in binding order.
+    public let textures: [ShaderTexture]
 
-    init(spirv: [UInt32], entryPoint: String, vertexEntryPoint: String? = nil, vertexAttributes: [ShaderVertexAttribute] = [], classInputs: [ShaderClassInput] = []) {
+    init(spirv: [UInt32], entryPoint: String, vertexEntryPoint: String? = nil, vertexAttributes: [ShaderVertexAttribute] = [], classInputs: [ShaderClassInput] = [], textures: [ShaderTexture] = []) {
         self.spirv = spirv
         self.entryPoint = entryPoint
         self.vertexEntryPoint = vertexEntryPoint
         self.vertexAttributes = vertexAttributes
         self.classInputs = classInputs
+        self.textures = textures
     }
 
     /// The same words as raw bytes, e.g. for writing a `.spv` file.
@@ -93,7 +97,7 @@ public func compile(contentsOf file: URL, target: ShaderTarget, modules: String?
 
 func compile(_ source: String, target: ShaderTarget, sourceFile: String?, searching modules: ShaderModules) throws -> CompiledShader {
     let linker = ModuleLinker(modules: modules)
-    let module = try linker.link(parse(source))
+    let module = try linker.link(parse(source), entryPoints: target.entryPoints)
     let target = target.inferringTextures(from: module).inferringVertexAttributes(from: module)
     let program = try ShaderProgram(module: module, target: target, origins: linker.origins)
     let compiler = ShaderCompiler(program: program, sourceFile: sourceFile)
@@ -106,16 +110,16 @@ func compile(_ source: String, target: ShaderTarget, sourceFile: String?, search
         return CompiledShader(
             spirv: words, entryPoint: i.fragmentStageName, vertexEntryPoint: i.vertexStageName,
             vertexAttributes: i.vertexAttributes.filter { taken.contains($0.name) }.sorted { $0.location < $1.location },
-            classInputs: program.classInputs
+            classInputs: program.classInputs, textures: target.textures
         )
     }
-    return CompiledShader(spirv: words, entryPoint: target.entryPoint, classInputs: program.classInputs)
+    return CompiledShader(spirv: words, entryPoint: target.entryPoint, classInputs: program.classInputs, textures: target.textures)
 }
 
-/// Parses PySpirv source, after `normalize`.
+/// Parses PySpirv source, after `normalize` and `SourceText`.
 func parse(_ source: String) throws -> Module {
     do {
-        return try parsePython(normalize(source))
+        return try parsePython(SourceText.prepared(normalize(source)))
     } catch let error as PySpirvError {
         throw error
     } catch {
@@ -126,7 +130,9 @@ func parse(_ source: String) throws -> Module {
 /// Strips the indentation shared by every non-blank line (source embedded in a
 /// Swift multi-line string literal is indented as a block) and makes sure the
 /// text ends in a newline, which the parser wants after the last statement.
+/// Lines end in a newline alone: the parser counts a `\r\n` as two.
 func normalize(_ source: String) -> String {
+    let source = source.replacingOccurrences(of: "\r\n", with: "\n")
     let lines = source.split(separator: "\n", omittingEmptySubsequences: false)
     let indents = lines
         .filter { !$0.allSatisfy(\.isWhitespace) }

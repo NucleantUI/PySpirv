@@ -282,6 +282,89 @@ struct ModuleTests {
     }
 }
 
+@Suite("PySpirv modules inside an ordinary Python package")
+struct OrdinaryPackageTests {
+    /// What a library's own `__init__.py` holds, none of it PySpirv.
+    static let ordinary = [
+        "import os\n",
+        "from .scene import Scene\nfrom . import shaders\n",
+        "from .scene import *\n",
+        "import numpy as np\nCACHE = {}\nprint(os.getcwd())\n",
+        "try:\n    import fast\nexcept ImportError:\n    fast = None\n",
+        "if True:\n    import os\n",
+        "x = = 1\n",
+    ]
+    static let imports = [
+        "from mylib.shaders import tint\n": "tint",
+        "from mylib.shaders.shade import tint\n": "tint",
+        "from mylib.shaders import shade\n": "shade.tint",
+        "from mylib import shaders\n": "shaders.tint",
+        "from mylib import shaders as s\n": "s.shade.tint",
+        "import mylib.shaders\n": "mylib.shaders.tint",
+        "import mylib.shaders.shade\n": "mylib.shaders.shade.tint",
+        "import mylib.shaders.shade as s\n": "s.tint",
+    ]
+    static func sources(_ initializer: String) -> [String: String] {
+        [
+            "mylib": initializer,
+            "mylib.scene": "import os\nclass Scene:\n    pass\n",
+            "mylib.shaders": "from .shade import tint\n",
+            "mylib.shaders.shade": "def tint(c: float) -> float:\n    return c * 0.5\n",
+        ]
+    }
+
+    @Test("a package nothing is taken from is not read, in every form of import", arguments: ordinary, imports.keys.sorted())
+    func above(initializer: String, form: String) throws {
+        let call = Self.imports[form]!
+        let n = names(try compileModules("\(form)def main(uv: float2) -> float4:\n    return float4(\(call)(uv.x))\n", Self.sources(initializer)))
+        #expect(n.contains("mylib.shaders.shade.tint"))
+    }
+
+    @Test("what is taken from the package itself is read, and has to be PySpirv")
+    func taken() throws {
+        let main = "from mylib import gain\nfrom mylib.shaders import tint\ndef main(uv: float2) -> float4:\n    return float4(tint(uv.x) * gain(uv.y))\n"
+        moduleError(main, Self.sources("import os\ndef gain(x: float) -> float:\n    return x\n"), contains: "cannot import `os`", line: 1, file: "mylib/__init__.py")
+        moduleError(main, Self.sources("X = 1.0\n"), contains: "module `mylib` has no `gain`", line: 1)
+        moduleError(main, Self.sources("x = = 1\n"), contains: "syntax error", file: "mylib/__init__.py")
+        let n = names(try compileModules(main, Self.sources("def gain(x: float) -> float:\n    return x\n")))
+        #expect(n.contains("mylib.gain"))
+        moduleError("import mylib\ndef main(uv: float2) -> float4:\n    return float4(1.0)\n", Self.sources("import os\n"), contains: "cannot import `os`", line: 1, file: "mylib/__init__.py")
+    }
+
+    @Test("a package's own name comes before a submodule's, as before", arguments: [
+        "from .fbm import fbm\n", "from .fbm import *\n", "from .again import *\n",
+    ])
+    func ownNameFirst(initializer: String) throws {
+        let sources = [
+            "noise": initializer,
+            "noise.fbm": "def fbm(p: float2) -> float:\n    return p.x\n",
+            "noise.again": "from .fbm import *\n",
+        ]
+        let n = names(try compileModules("from noise import fbm\ndef main(uv: float2) -> float4:\n    return float4(fbm(uv))\n", sources))
+        #expect(n.contains("noise.fbm.fbm"))
+    }
+
+    @Test("a package that says so is one, alone too")
+    func packageKey() throws {
+        moduleError("from lib import f\ndef main(uv: float2) -> float4:\n    return float4(f(uv.x))\n",
+                    ["lib.__init__": "from .missing import f\n"], contains: "no PySpirv module named `lib.missing`", line: 1, file: "lib/__init__.py")
+    }
+
+    @Test("modules that import each other through their package")
+    func circles() throws {
+        // p's names are looked up while p.d and p.e, which import p back, are being read.
+        let sources = [
+            "p": "from .x import a\nfrom .d import n\n",
+            "p.x": "from . import n\n\ndef a(x: float) -> float:\n    return n(x)\n",
+            "p.d": "from .e import g\n\ndef n(x: float) -> float:\n    return x\n\ndef m(x: float) -> float:\n    return g(x)\n",
+            "p.e": "from . import n\n\ndef g(x: float) -> float:\n    return n(x) * 2.0\n",
+        ]
+        let n = names(try compileModules("from p import a\nfrom p.d import m\ndef main(uv: float2) -> float4:\n    return float4(a(uv.x) + m(uv.y))\n", sources))
+        #expect(n.contains("p.d.n"))
+        #expect(n.contains("p.e.g"))
+    }
+}
+
 @Suite("Module discovery")
 struct ModuleDiscoveryTests {
     /// A shader folder with a local module, inside a project whose `.venv`
@@ -335,6 +418,32 @@ struct ModuleDiscoveryTests {
         #expect(ShaderModules.nearestVenv(from: root) == nil)
         #expect(ShaderModules.discover(near: shader, environment: [:]).paths.count == 1)
         _ = try PySpirv.compile(contentsOf: shader, target: .nucleant)
+    }
+
+    @Test("installed: PySpirv modules declared inside an ordinary Python package")
+    func insideOrdinaryPackage() throws {
+        let (root, shader) = try project()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let site = root.appendingPathComponent(".venv/lib/python3.13/site-packages")
+        for (path, text) in [
+            "mylib/__init__.py": "import os\nfrom .scene import *\n",
+            "mylib/scene.py": "import os\n",
+            "mylib/shaders/__init__.py": "from .shade import tint\n",
+            "mylib/shaders/shade.py": "def tint(c: float) -> float:\n    return c * 0.5\n",
+            "mylib-1.0.dist-info/entry_points.txt": "[pyspirv.modules]\nmylib = mylib.shaders\n",
+        ] {
+            let url = site.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try text.write(to: url, atomically: true, encoding: .utf8)
+        }
+        for (form, call) in OrdinaryPackageTests.imports {
+            try "\(form)def main(uv: float2) -> float4:\n    return float4(\(call)(uv.x))\n".write(to: shader, atomically: true, encoding: .utf8)
+            let words = SpirvWords(words: try PySpirv.compile(contentsOf: shader, target: .nucleant).spirv)
+            #expect(names(words).contains("mylib.shaders.shade.tint"), "\(form)")
+        }
+        // Beside the declared package nothing of it is PySpirv.
+        try "from mylib.scene import x\ndef main(uv: float2) -> float4:\n    return float4(1.0)\n".write(to: shader, atomically: true, encoding: .utf8)
+        #expect(throws: PySpirvError.self) { try PySpirv.compile(contentsOf: shader, target: .nucleant) }
     }
 
     @Test("an installed package that declares no pyspirv.modules entry point cannot be imported")
@@ -442,5 +551,115 @@ struct ModuleDiscoveryTests {
         try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
         #expect(throws: PySpirvError.self) { try PySpirv.compile(contentsOf: shader, target: .nucleant, modules: other.path) }
         _ = try PySpirv.compile(contentsOf: shader, target: .nucleant, modules: site)
+    }
+
+    // MARK: A stage out of a module
+
+    static let lib = """
+    from pyspirv import *
+
+    HALF = 0.5
+
+    class Placement:
+        view_projection: float4x4
+
+    class Seen:
+        position: float4
+        uv: float2
+
+    def scaled(p: float3) -> float3:
+        return p * HALF
+
+    def vertex(position: float3, texcoord: float2, placement: Placement) -> Seen:
+        return Seen(placement.view_projection * float4(scaled(position), 1.0), texcoord)
+
+    def fragment(s: Seen, tint: Texture) -> float4:
+        return tint(s.uv)
+    """
+
+    private func compileStages(_ source: String, _ sources: [String: String] = ["lib": Self.lib]) throws -> CompiledShader {
+        let shader = try PySpirv.compile(source, target: .nucleantUIGraphics, sourceFile: "mat.py", searching: ShaderModules(sources: sources))
+        #expect(try Tools.validate(shader) ?? "" == "")
+        return shader
+    }
+
+    @Test("a stage imported by name is the module's own", arguments: [
+        "from lib import Seen, vertex\n",
+        "from lib import *\n",
+        "from lib import Seen, vertex as vertex\n",
+        "import lib\nfrom lib import vertex\nfrom lib import Seen\n",
+    ])
+    func importedStage(_ imports: String) throws {
+        let shader = try compileStages(imports + "\ndef fragment(s: Seen, albedo: Texture) -> float4:\n    return albedo(s.uv) * float4(0.5)\n")
+        #expect(shader.vertexEntryPoint == "vertex_main")
+        #expect(shader.vertexAttributes.map(\.name) == ["position", "texcoord"])
+        #expect(shader.classInputs.map(\.className) == ["lib.Placement"])
+        // `lib.fragment` stays out: the module has its own, also beside `*`.
+        let all = names(SpirvWords(words: shader.spirv))
+        #expect(all.contains("uTex_albedo") && !all.contains("uTex_tint"))
+        #expect(strings(SpirvWords(words: shader.spirv)).contains("lib.py"), "its lines are the library's")
+    }
+
+    @Test("both stages, one under another name, one through a package, and a single-stage target's `main`")
+    func importedStages() throws {
+        let both = try compileStages("from lib import vertex, fragment\n")
+        #expect(names(SpirvWords(words: both.spirv)).contains("uTex_tint"))
+        _ = try compileStages("from lib import Seen, vertex_lit as vertex\n\ndef fragment(uv: float2) -> float4:\n    return float4(uv, 0.0, 1.0)\n",
+                              ["lib": Self.lib.replacingOccurrences(of: "def vertex(", with: "def vertex_lit(")])
+        _ = try compileStages("from kit import vertex, fragment\n", ["kit": "from .lib import vertex, fragment\n", "kit.lib": Self.lib])
+        try compileModules("from lib import main\n", ["lib": "def main(uv: float2) -> float4:\n    return float4(uv, 0.0, 1.0)\n"])
+    }
+
+    @Test("an assignment makes no entry point, and says what does", arguments: [
+        "import lib\nfrom lib import Seen\nvertex = lib.vertex\n",
+        "from lib import Seen\n\nvertex = lambda position: Seen(position, position.xy)\n",
+    ])
+    func assignedStage(_ source: String) {
+        do {
+            _ = try compileStages(source + "\ndef fragment(uv: float2) -> float4:\n    return float4(uv, 0.0, 1.0)\n")
+            Issue.record("expected an error")
+        } catch let error as PySpirvError {
+            #expect(error.message.contains("import one by that name, `from lib import vertex`") && error.line == 3, "got: \(error)")
+        } catch {
+            Issue.record("unexpected \(error)")
+        }
+    }
+
+    @Test("an error in an imported stage is at its line in its file")
+    func importedStageErrors() {
+        func expectError(_ lib: String, _ needle: String, line: Int, sourceLocation: SourceLocation = #_sourceLocation) {
+            do {
+                _ = try compileStages("from lib import vertex\n\ndef fragment(uv: float2) -> float4:\n    return float4(1.0)\n", ["lib": lib])
+                Issue.record("expected an error", sourceLocation: sourceLocation)
+            } catch let error as PySpirvError {
+                #expect(error.message.contains(needle) && error.file == "lib.py" && error.line == line, "got: \(error)", sourceLocation: sourceLocation)
+            } catch {
+                Issue.record("unexpected \(error)", sourceLocation: sourceLocation)
+            }
+        }
+        expectError(Self.lib.replacingOccurrences(of: "scaled(position)", with: "scaled(positoin)"), "`positoin` is not defined", line: 16)
+        expectError(Self.lib.replacingOccurrences(of: "position: float4", with: "position: float3"), "is the position and must be a `float4`", line: 15)
+        // Not a function, so not a stage.
+        #expect(throws: PySpirvError.self) { try compileStages("from lib import HALF as vertex\n\ndef fragment(uv: float2) -> float4:\n    return float4(1.0)\n") }
+    }
+
+    @Test("a module's function takes its own names for default values, and functions of the shader")
+    func importedCalls() throws {
+        let words = try compileModules("""
+        from lib import walked
+
+        def dents(p: float2) -> float:
+            return p.x
+
+        def main(uv: float2) -> float4:
+            return float4(walked(dents, uv) + walked(lambda p: p.y, uv, k=2.0))
+        """, ["lib": """
+        K = 0.125
+
+        def walked(height: Callable[[float2], float], p: float2, k: float = K) -> float:
+            return height(p) * k
+        """])
+        #expect(words.scalarConstants.contains(Float(0.125).bitPattern))
+        #expect(names(words).contains("lib.walked") && names(words).contains("lib.walked_2"))
     }
 }

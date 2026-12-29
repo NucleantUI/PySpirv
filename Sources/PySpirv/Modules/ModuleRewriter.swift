@@ -81,10 +81,10 @@ struct ModuleRewriter {
               case .module(var d)? = try linker.resolve(n.id, in: module, line: n.lineno) else { return nil }
         for (i, x) in attributes.enumerated() {
             // `pyspirv.sin`, `pyspirv.float3`: a builtin, left as it is.
-            if d.isBuiltin, try linker.submodule(d, x.attr, line: x.lineno, in: module) == nil {
+            if d.isBuiltin, try linker.submodule(d, x.attr, line: x.lineno) == nil {
                 return .attribute(a)
             }
-            switch try linker.resolveMember(d, x.attr, line: x.lineno, in: module) {
+            switch try linker.resolveMember(d, x.attr, line: x.lineno, asAttribute: true) {
             case .module(let sub):
                 d = sub
             case .symbol(let m, let name):
@@ -172,6 +172,7 @@ struct ModuleRewriter {
         args.posonlyArgs = try args.posonlyArgs.map(annotate)
         args.args = try args.args.map(annotate)
         args.kwonlyArgs = try args.kwonlyArgs.map(annotate)
+        args.defaults = try args.defaults.map { try expr($0, []) }
         return args
     }
 

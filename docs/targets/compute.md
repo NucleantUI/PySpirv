@@ -18,6 +18,7 @@
 | `mouse_click`  | `float2` | `Uniforms.mouseInfo.zw`, y flipped |
 | *argument*     | `float` / `float2` / `float3` / `float4` / `FloatArray` / `Float2Array` … `Float4Array` | the `ShaderArgument` of that name |
 | *texture*      | `Texture` | the image bound for it — see [Textures](#textures) |
+| *texture*      | `TextureCube` | the cube map bound for it — see [Cube maps](#cube-maps) |
 | *any name*     | a module class | the [class input](#a-class-as-input), read whole |
 | *any name*     | `list[` a module class `]` | the [list input](#a-list-of-a-class-as-input), read an element at a time |
 
@@ -31,7 +32,7 @@ Descriptor set 0, local size 8 × 8:
 | 1 | `Uniforms { vec4 timeInfo; vec4 res; vec4 mouseInfo; }`, std140 |
 | 2 | `sampler2D` of the view under the effect — only with `samplesContent: true`; enables `layer()` |
 | 3 | `readonly buffer { float data[]; }` — only with arguments; or the first [class input](#a-class-as-input) or [list input](#a-list-of-a-class-as-input), at `inputBinding` |
-| 4 and up | `sampler2D` per `Texture` parameter, in the order `main` declares them (or at the binding a listed `ShaderTexture` gives) |
+| 4 and up | `sampler2D` per `Texture` parameter and `samplerCube` per `TextureCube`, in the order `main` declares them (or at the binding a listed `ShaderTexture` gives) |
 | after those | each [further class or list input](#several-class-inputs) |
 
 The argument buffer starts with an `(offset, count)` float pair per argument,
@@ -232,9 +233,39 @@ The levels are the host's to provide. In Vulkan the image and its view hold
 them, and the sampler's `maxLod` lets them be read: at 0 every form reads
 level 0.
 
+### Cube maps
+
+A parameter typed `TextureCube` is a cube map: a sky, or the light and the
+reflections of an environment. It is sampled in a direction, a `float3` of any
+length:
+
+```py
+def reflection(environment: TextureCube, view: float3, normal: float3, roughness: float) -> float3:
+    levels = log2(float(environment_size.x))
+    return environment(reflect(view, normal), roughness * levels).rgb
+```
+
+| call | reads |
+|---|---|
+| `sky(d)` | what lies in the direction `d`, at level 0 |
+| `sky(d, lod)` | the level `lod`, as rough reflections do |
+| `sky(d, dx, dy)` | the level that fits how fast `d` changes, both gradients `float3`: `sky(d, dfdx(d), dfdy(d))` in a fragment stage |
+
+`sky_size` is the size of one face, an `int2`.
+
+It is bound and counted with the other textures. The host binds a cube view,
+`VK_IMAGE_VIEW_TYPE_CUBE`, over six layers in Vulkan's order: +x, -x, +y, -y,
++z, -z. `CompiledShader.textures` says which bindings take one. A direction
+has no way up, so `texturesAreTopDown` changes nothing here.
+
+NucleantUI hands its shaders 2D images only, so cube maps are for a host that
+binds its own.
+
+### Handing a texture to a function
+
 A texture is passed to other functions like any other parameter: a `def` or
-lambda taking a `Texture` samples and measures whichever texture it is handed,
-under its own name, and can pass it on again. Each function is compiled once
+lambda taking a `Texture` or a `TextureCube` samples and measures whichever
+texture of that type it is handed, under its own name, and can pass it on again. Each function is compiled once
 per texture it is called with.
 
 ```py
@@ -250,8 +281,10 @@ A texture is a handle, not a value: it cannot be stored or returned, and
 reading `a` without calling it or passing it is an error that says how to
 sample it.
 
-The `Texture` parameters are the textures: nothing else declares them. Each
-gets the next binding from 4, in the order `main` declares them, so `a` above
+### How textures are bound
+
+The `Texture` and `TextureCube` parameters are the textures: nothing else
+declares them. Each gets the next binding from 4, in the order `main` declares them, so `a` above
 is at 4 and `b` at 5, and the host binds its images in that order.
 
 By default `a(p)` reads the image at `p` as stored, y-up, as OpenGL and
@@ -270,8 +303,8 @@ let interface = ComputeImageInterface.nucleantUI(
 It is `--textures-top-down` for `pyspirvc` and `textures-top-down = true` in a
 [`pyspirv.toml`](../compiler/plugins.md#pyspirvtoml) section. A host with
 another layout lists its textures instead, each with its own binding and
-orientation, `textures: [ShaderTexture(name: "a", binding: 7, isTopDown: false)]`;
-then only those are textures. A texture name that is also an input or an
+orientation, `textures: [ShaderTexture(name: "a", binding: 7, isTopDown: false)]`,
+and `kind: .cube` for a cube map; then only those are textures. A texture name that is also an input or an
 argument is an error.
 
 In NucleantUI the images are the `RenderTexture`s handed to the view or

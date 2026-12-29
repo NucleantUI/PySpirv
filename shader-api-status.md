@@ -74,13 +74,24 @@ A `main` parameter typed `Texture`, which the target declares as a
   e.g. `a(p, dfdx(p), dfdy(p))`.
 - `a_size` is its size in pixels (`int2`).
 
+A parameter typed `TextureCube` is a cube map, sampled by a `float3` direction:
+`sky(d)`, `sky(d, lod)` and `sky(d, dx, dy)`, never flipped; `sky_size` is the
+size of a face. It is bound with the others, and `ShaderTexture.kind` says which
+view the host binds.
+
 ### Conversions / constructors
 Every type name (`float`, `int`, `uint`, `half`, `short`, `ushort`, `bool`,
 `floatN`, `intN`, ...) — see `vector-types.md`.
 
 ### Language
 - Global `def` functions with annotated parameters. The return annotation is
-  optional: `None` when omitted, except for `main`.
+  optional: `None` when omitted, except for `main`. Parameters take default
+  values and calls take keyword arguments; a name is defined once.
+- `list[T]` parameters of any length, compiled once per length.
+- Functions as arguments: a `Callable[[float2], float]` parameter takes a
+  `def` or a lambda, resolved at compile time.
+- An entry point may be imported from a module
+  (`from mylib.stages import vertex`).
 - Module-level constants (`PI = 3.14`, `RED = float3(1, 0, 0)`), inlined at
   each use. `PI` is built in.
 - Module variables: a module-level name a function declares `global` is a
@@ -123,7 +134,7 @@ Compute target (`.nucleantUI`, NucleantUI's `Shader` / `.shader(_:)`):
 | `mouse`        | `float2` | `Uniforms.mouseInfo.xy`, y flipped |
 | `mouse_click`  | `float2` | `Uniforms.mouseInfo.zw`, y flipped |
 | *argument*     | `float` / `float2` / `float3` / `float4` / `FloatArray` / `Float2Array` … `Float4Array` | the `ShaderArgument` of that name, binding 3 |
-| *texture*      | `Texture` | the `ShaderTexture` of that name, binding 4 and up |
+| *texture*      | `Texture` / `TextureCube` | the `ShaderTexture` of that name, binding 4 and up |
 
 Fragment target (`.nucleant`, NucleantVulkan's `NucleantShader` layout):
 
@@ -145,28 +156,31 @@ Graphics target (`.nucleantUIGraphics`, NucleantUI's `VertexShader`):
   `mouse_click`), arguments and textures. Any other parameter, a float, int or
   uint or a vector of them, is a vertex attribute, at locations 0, 1, 2… in
   the order declared. It returns a class whose first field
-  is the `float4` position.
+  is the `float4` position; a field `point_size` is also the point's size.
 - `fragment` takes the uniforms, arguments, textures, `uv`, `frag_coord`,
-  `pixel`, `front_facing`, and the varyings by name.
+  `pixel`, `front_facing`, `point_coord`, and the varyings by name. It returns
+  the `float4` color, or a class of it and `depth`, `depth_greater` or
+  `depth_less`.
 - See [docs/targets/graphics.md](docs/targets/graphics.md).
 
 ## Not yet
 
 | Feature | Notes |
 |---------|-------|
-| other texture reads | `fetch`, `gather`, `a_levels`, and cube, 3D and array images. See expand-api.md. |
+| other texture reads | `fetch`, `gather`, `a_levels`, and 3D and array images. See expand-api.md. |
 | textures in the fragment target | Only the compute and graphics targets declare them. |
-| list parameters, `for x in xs` | A list's length is only known from its value. A `list[...]` parameter currently crashes the compiler instead of reporting an error. Loop over `range(len(xs))` instead. |
+| `for x in xs` | Loop over `range(len(xs))` instead. |
 | matrix kind conversion (`half3x3(float3x3)`) | Column-wise `OpFConvert`. |
 | `\` line continuation | PySwiftAST rejects it; wrap the expression in parentheses. |
+| several statements in a one-line block (`if a: b; c`), a condition or comparison as an index (`xs[i if a else j]`) | PySwiftAST reads the first wrong, so it is an error, and rejects the second. Use lines of their own, and parentheses: `xs[(i if a else j)]`. |
 | user-declared uniform blocks | A shader reads the target's own `Uniforms` block or push constants, and the argument buffer (`ShaderArgument`s). |
 | a general compute target | `.computeImage` runs one invocation per pixel. Writable buffers, shared memory, barriers and atomics are in expand-api.md. |
 | other stages | Geometry, tessellation, mesh and ray tracing. expand-api.md says which are realistic. |
 | `roundEven` vs `round` | `round()` currently maps to `RoundEven` (deterministic); GLSL's `round` is implementation-defined at .5. |
 | `select(a, b, c)` | Use `b if c else a`. |
-| `match` beyond int literals | Capture, class, sequence and mapping patterns, and guards (which PySwiftAST cannot parse yet). |
-| decorators besides `@inline` / `@noinline`, default parameter values, keyword arguments in calls | Keyword arguments work only when constructing a class. |
+| `match` beyond int literals | Capture, class, sequence and mapping patterns, and guards (`case 1 if c:`). |
+| decorators besides `@inline` / `@noinline` | |
+| keyword arguments to a builtin or a lambda, `*args`, `**kwargs` | A call to a `def` takes keywords and defaults. |
 | `while ... else`, `for ... else`, comprehensions, f-strings | Not shader-shaped. |
-| `Texture` in the Python stub | `src/pyspirv` has `FloatArray` … but no `Texture`, so an editor flags `a: Texture`. `scripts/generate_stub.py` doesn't know it yet. |
 | running the output on a GPU in tests | `Examples/NucleantUIExample` does it by hand; unit tests use `spirv-val` and `spirv-opt`. |
 | constant folding beyond literals | Drivers do it; use `spirv-opt --target-env=vulkan1.0 -O` to do it offline. |

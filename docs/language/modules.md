@@ -22,9 +22,26 @@ examples; this page is the reference.
 The same rules apply in a module as in a shader: it may define functions,
 classes and constants (and variables a function declares `global`), and
 import `pyspirv` and other PySpirv modules — nothing from the Python
-standard library or any other Python package. The entry points (`main`,
-`vertex`, `fragment`) are defined in the shader itself; a module's `main` is
-just a function.
+standard library or any other Python package.
+
+### Entry points
+
+The entry points (`main`, `vertex`, `fragment`) are the shader's own, or ones it
+imports by name. So a renderer's module can hold the vertex stage every material
+uses:
+
+```py
+from pyspirv import *
+from lib import Seen, vertex
+
+def fragment(s: Seen, albedo: Texture) -> float4:
+    return albedo(s.uv)
+```
+
+`from lib import standard as vertex` and `from lib import *` do the same; an
+assignment, `vertex = lib.vertex`, does not. The
+shader's own definition comes before one a `*` brings in, and an entry point it
+does not import by name is just a function of its module.
 
 ## Import forms
 
@@ -41,6 +58,11 @@ just a function.
 A package is a folder with an `__init__.py`; what its `__init__.py` imports
 it re-exports (`from .fbm import fbm` there makes `from noise import fbm`
 work). Modules may import each other in a circle.
+
+A package's `__init__.py` is read when the shader takes something from the
+package itself: `from noise import fbm`. A package that is only on the way to a
+module, `mylib` in `from mylib.shaders import tint`, is not read, so its
+`__init__.py` can be ordinary Python.
 
 Names follow Python's scoping: a function's parameters and the names it
 assigns are its own, so a local `hash` does not reach a module's `hash`, and
@@ -102,6 +124,27 @@ from .fbm import fbm
 from .value import value_noise
 
 __all__ = ["fbm", "value_noise"]
+```
+
+The declared package can also be one inside an ordinary Python package, for a
+library that has code of its own beside its shader modules. PySpirv begins at
+what the entry point names:
+
+```text
+mylib/__init__.py             import os, from .scene import Scene
+mylib/scene.py
+mylib/shaders/__init__.py     from .shade import tint
+mylib/shaders/shade.py
+```
+
+```toml title="pyproject.toml"
+[project.entry-points."pyspirv.modules"]
+mylib = "mylib.shaders"
+```
+
+```py
+from pyspirv import *
+from mylib.shaders import tint
 ```
 
 A shader project lists its libraries as dependencies and `uv sync` installs

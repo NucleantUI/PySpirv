@@ -24,7 +24,7 @@ final class SpirvModuleBuilder {
     private var typeIds: [ShaderType: SpirvId] = [:]
     private var constantIds: [ConstantKey: SpirvId] = [:]
     /// Literal values behind scalar constant ids, so conversions of literals fold at compile time.
-    private var literalInts: [SpirvId: Int] = [:]
+    private var literalInts: [SpirvId: Int64] = [:]
     private var literalFloats: [SpirvId: Double] = [:]
 
     private(set) var glslExtId: SpirvId = 0
@@ -163,6 +163,8 @@ final class SpirvModuleBuilder {
                 declarations.append(.init(.opTypeImage, [id, sampledType, SpirvDim.dim2D.rawValue, 0, 0, 0, 2, SpirvImageFormat.rgba8.rawValue]))
             case .sampled2D:
                 declarations.append(.init(.opTypeImage, [id, sampledType, SpirvDim.dim2D.rawValue, 0, 0, 0, 1, SpirvImageFormat.unknown.rawValue]))
+            case .sampledCube:
+                declarations.append(.init(.opTypeImage, [id, sampledType, SpirvDim.cube.rawValue, 0, 0, 0, 1, SpirvImageFormat.unknown.rawValue]))
             }
         case .sampledImage(let kind):
             let imageId = type(.image(kind))
@@ -178,6 +180,8 @@ final class SpirvModuleBuilder {
             preconditionFailure("the list input is a handle and has no SPIR-V type")
         case .texture:
             preconditionFailure("a texture handle has no SPIR-V type; its sampler is a module global")
+        case .callable:
+            preconditionFailure("a function handed over has no SPIR-V type; its callee is compiled for it")
         }
         typeIds[t] = id
         return id
@@ -196,17 +200,18 @@ final class SpirvModuleBuilder {
         return id
     }
 
-    func constant(int value: Int, type t: ShaderType = .int) -> SpirvId {
+    func constant(int value: some BinaryInteger, type t: ShaderType = .int) -> SpirvId {
         guard case .scalar(.int(let bits, _)) = t else { preconditionFailure("constant(int:) needs an int scalar type") }
         let word: UInt32 = bits == 16
             ? UInt32(UInt16(truncatingIfNeeded: value))
             : UInt32(truncatingIfNeeded: Int32(truncatingIfNeeded: value))
         let id = scalarConstant(t, [word])
-        literalInts[id] = value
+        literalInts[id] = Int64(value)
         return id
     }
 
-    func literalInt(_ id: SpirvId) -> Int? { literalInts[id] }
+    /// Wide enough for a `uint` literal where `Int` is 32 bits.
+    func literalInt(_ id: SpirvId) -> Int64? { literalInts[id] }
     func literalFloat(_ id: SpirvId) -> Double? { literalFloats[id] }
 
     func constant(float value: Double, type t: ShaderType = .float) -> SpirvId {

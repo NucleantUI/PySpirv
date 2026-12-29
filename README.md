@@ -187,7 +187,7 @@ Types, promotion and operator rules in detail: [vector-types.md](vector-types.md
 | `time_delta` `frame` `pixel` `mouse_click` | | — | `Uniforms` / invocation id |
 | `color` | `float4` | vertex colour, forwarded by a bare `return` | — |
 | *ShaderArgument name* | `float`…`float4`, `FloatArray`, `Float2Array`…`Float4Array` | — | argument buffer |
-| *texture name* | `Texture` | — | a sampled image at its own binding |
+| *texture name* | `Texture`, `TextureCube` | — | a sampled image at its own binding |
 | *any name* | a module class | — | a class input: a std430 buffer, read whole, the first at `inputBinding` (3) and each other one after the textures |
 | *any name* | `list[` a module class `]` | — | a list input: such a buffer holding the class's elements, `a[i]` and `len(a)` |
 
@@ -211,6 +211,10 @@ read y-up unless `texturesAreTopDown` (`--textures-top-down`,
 `textures-top-down = true`) says the images are stored top-down. In NucleantUI,
 `Shader(fn, textures: [.init("a", renderTexture)])` and `.shader(fn, textures: …)`
 bind them in that order. The fragment target has no textures.
+
+A `TextureCube` is a cube map, a sky or an environment: `sky(d)`, `sky(d, lod)`
+and `sky(d, dx, dy)` sample it in the direction `d`, a `float3`. It is bound in
+order with the others.
 
 Any function takes a texture as a parameter, as it takes the other inputs:
 `def blur(t: Texture, p: float2) -> float4` samples `t(p)` and reads `t_size`
@@ -370,6 +374,21 @@ target = "compute"
 format = "gles2"
 ```
 
+The same package compiles one shader to SPIR-V, from Python or a command line,
+with `pyspirv[compiler]` installed. See
+[Compiling from Python](https://nucleantui.github.io/PySpirv/compiler/python/).
+
+```python
+import pyspirv_builder
+
+shader = pyspirv_builder.compile("look.py", target="graphics")
+shader.spirv, shader.vertex_attributes, shader.textures, shader.class_inputs
+```
+
+```sh
+python -m pyspirv_builder look.py -o look.spv --target graphics
+```
+
 Settings several shaders share go once in `[tool.pyspirv.globals]`; each
 section starts from it and overrides what it sets itself.
 
@@ -428,8 +447,8 @@ uv run mkdocs serve
 
 ```sh
 swift test                          # every example through spirv-val; ShaderToy GLSL through glslang and back
-uv run scripts/build_wasm.py --only swift   # src/pyspirv_builder/pyspirv.wasm, for the build backend
-uv run --group test pytest python-tests     # the build backend
+uv run scripts/build_wasm.py --only swift   # src/pyspirv_builder/pyspirv.wasm, for the Python side
+uv run --group test pytest python-tests     # the build backend, compiling from Python
 ./scripts/validate_examples.sh
 ```
 

@@ -1,86 +1,192 @@
 """The PySpirv modules a shader may import, read into memory for the compiler.
 
-The compiler runs as wasm without a file system, so its imports are handed
-over as sources by dotted name, from the same places ``pyspirvc`` looks:
+The compiler runs as wasm without a file system, so what the shader imports
+is found here and handed over as sources by dotted name, from the same places
+``pyspirvc`` looks:
 
-1. the ``.py`` files beside the shader and below its folder;
-2. the ``site-packages`` the configuration names, or else the one of the
-   nearest ``.venv`` above the shader (or of ``VIRTUAL_ENV``);
-3. the build environment itself (a shader library listed in
+1. the folder of the shader;
+2. the ``site-packages`` given, or else the one of the nearest ``.venv``
+   above the shader (or of ``VIRTUAL_ENV``);
+3. the environment this runs in (for a build, the shader libraries listed in
    ``[build-system] requires``).
 
 From a site-packages folder only the packages a distribution declares under
 the ``pyspirv.modules`` entry point are taken, editable installs (``.pth``)
 included. ``pyspirv`` itself is the compiler's builtin, never read.
+
+Only what the imports lead to is read, whatever else lies beside the shader.
+Which of it the shader uses is the compiler's to say: a few modules more than
+it asks for do no harm.
 """
 
 from __future__ import annotations
 
+import ast
 import importlib.metadata
 import os
+import textwrap
+from collections.abc import Mapping
+from functools import cached_property
 from pathlib import Path
 
-SKIPPED_FOLDERS = {"__pycache__", ".venv", "venv", ".git", "build", "dist", ".build"}
+BUILTIN = "pyspirv"
+#: A package's own source goes to the compiler as ``package.__init__``.
+INIT = "__init__"
 
 
-def collect(source: Path, site_packages: Path | None) -> dict[str, str]:
-    """Dotted module name to source, nearest first."""
-    modules: dict[str, str] = {}
-    _add_tree(modules, source.parent, prefix=())
-    sites: list[Path] = []
-    if site_packages is not None:
-        sites.append(site_packages)
-    else:
-        venv = _nearest_venv(source.parent)
-        if venv is None and os.environ.get("VIRTUAL_ENV"):
-            venv = Path(os.environ["VIRTUAL_ENV"])
-        if venv is not None:
-            sites += _site_packages(venv)
-    for site in sites:
-        for folder, declared in _search_paths(site):
-            _add_declared(modules, folder, declared)
-    for folder, declared in _build_environment():
-        _add_declared(modules, folder, declared)
-    return modules
+class ModuleFinder:
+    """What one shader imports: ``sources`` by dotted name, for the compiler,
+    and ``files``, where each was read, by the name the compiler's errors use."""
 
+    def __init__(self, text: str, source: Path | None, site_packages: Path | None = None,
+                 given: Mapping[str, str] | None = None):
+        self.sources: dict[str, str] = dict(given or {})
+        self.files: dict[str, Path] = {}
+        self._given = dict(self.sources)
+        self._folder = source.parent if source is not None else None
+        self._site_packages = site_packages
+        self._listings: dict[Path, dict[str, bool]] = {}
+        #: Every name looked up, and whether there is a module of that name.
+        self._known: dict[str, bool] = {}
+        self._packages: set[str] = set()
+        #: Names a source reads from something: maybe a module of a package.
+        self._mentioned: set[str] = set()
+        self._scan(text, "", is_package=False)
+        looked_up = -1
+        while looked_up != len(self._known):
+            looked_up = len(self._known)
+            for package in sorted(self._packages):
+                for name in sorted(self._mentioned):
+                    self._find(f"{package}.{name}")
 
-def _add_tree(modules: dict[str, str], folder: Path, prefix: tuple[str, ...]) -> None:
-    """Every ``.py`` file under ``folder``, a package's own source being its ``__init__.py``."""
-    try:
-        entries = sorted(folder.iterdir())
-    except OSError:
-        return
-    for entry in entries:
-        if entry.name.startswith(".") or entry.name in SKIPPED_FOLDERS:
-            continue
-        if entry.is_dir():
-            if entry.name.isidentifier():
-                _add_tree(modules, entry, (*prefix, entry.name))
-        elif entry.suffix == ".py":
-            stem = entry.stem
-            parts = prefix if stem == "__init__" else (*prefix, stem)
-            # `pyspirv` itself is the compiler's builtin; what is installed
-            # under it (`pyspirv.stdlib`) is modules like any other.
-            if parts and all(p.isidentifier() for p in parts) and parts != ("pyspirv",):
-                modules.setdefault(".".join(parts), entry.read_text(encoding="utf-8"))
+    def _scan(self, text: str, module: str, is_package: bool) -> None:
+        """Finds what the imports in ``text`` name."""
+        try:
+            tree = ast.parse(textwrap.dedent(text))
+        except (SyntaxError, ValueError, RecursionError):
+            return   # the compiler's to report, if it reads it
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Attribute):
+                self._mentioned.add(node.attr)
+            elif isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name != BUILTIN:
+                        self._find(alias.name)
+            elif isinstance(node, ast.ImportFrom):
+                base = _absolute(node, module, is_package)
+                if base and base != BUILTIN:
+                    self._find(base)
+                    self._mentioned.update(a.name for a in node.names if a.name != "*")
 
+    def _find(self, name: str) -> bool:
+        """Whether ``name`` is a module, which is then among the sources, with
+        what it imports itself."""
+        if name in self._known:
+            return self._known[name]
+        parent = name.rpartition(".")[0]
+        if parent and not (self._find(parent) and parent in self._packages):
+            self._known[name] = False
+            return False
+        if name == BUILTIN:
+            self._known[name] = True
+            self._packages.add(name)
+            return True
+        found = self._locate(name)
+        self._known[name] = found is not None
+        if found is None:
+            return False
+        text, is_package = found
+        if is_package:
+            self._packages.add(name)
+        if text is not None:
+            self._scan(text, name, is_package)
+        return True
 
-def _add_declared(modules: dict[str, str], folder: Path, declared: set[str]) -> None:
-    for module in sorted(declared):
-        parts = module.split(".")
-        # The packages above it (`shaderlib/__init__.py` for `shaderlib.noise`).
-        for depth in range(1, len(parts)):
-            if parts[:depth] == ["pyspirv"]:
+    def _locate(self, name: str) -> tuple[str | None, bool] | None:
+        """The source of ``name`` and whether it is a package; no source for a
+        folder without an ``__init__.py``."""
+        is_package = any(key.startswith(name + ".") for key in self._given)
+        text = self._given.get(name, self._given.get(f"{name}.{INIT}"))
+        if text is not None or is_package:
+            return text, is_package
+        parts = name.split(".")
+        for folder, declared in self._roots():
+            if declared is not None and not _allows(declared, name):
                 continue
-            init = folder.joinpath(*parts[:depth], "__init__.py")
-            if init.is_file():
-                modules.setdefault(".".join(parts[:depth]), init.read_text(encoding="utf-8"))
-        file = folder.joinpath(*parts[:-1], parts[-1] + ".py")
-        if file.is_file():
-            modules.setdefault(module, file.read_text(encoding="utf-8"))
-        package = folder.joinpath(*parts)
-        if package.is_dir():
-            _add_tree(modules, package, tuple(parts))
+            above = folder.joinpath(*parts[:-1])
+            listing = self._listing(above)
+            if listing.get(parts[-1] + ".py") is False:
+                file = above / (parts[-1] + ".py")
+                text = _read(file)
+                if text is not None:
+                    self.sources[name] = text
+                    self.files["/".join(parts) + ".py"] = file
+                    return text, False
+            if listing.get(parts[-1]):
+                file = above / parts[-1] / f"{INIT}.py"
+                text = _read(file)
+                if text is not None:
+                    self.sources[f"{name}.{INIT}"] = text
+                    self.files["/".join(parts) + f"/{INIT}.py"] = file
+                return text, True
+        return None
+
+    def _roots(self):
+        """The folders to look in and what may be imported from each: anything
+        (None), or what is declared there. The environments are only looked
+        through for a module that is not beside the shader."""
+        if self._folder is not None:
+            yield self._folder, None
+        yield from self._environments
+
+    @cached_property
+    def _environments(self) -> list[tuple[Path, set[str]]]:
+        sites: list[Path] = []
+        if self._site_packages is not None:
+            sites.append(self._site_packages)
+        else:
+            venv = _nearest_venv(self._folder) if self._folder is not None else None
+            if venv is None and os.environ.get("VIRTUAL_ENV"):
+                venv = Path(os.environ["VIRTUAL_ENV"])
+            if venv is not None:
+                sites += _site_packages(venv)
+        found = [path for site in sites for path in _search_paths(site)]
+        return found + _running_environment()
+
+    def _listing(self, folder: Path) -> dict[str, bool]:
+        """What is in ``folder``, and whether each is a folder itself."""
+        if folder not in self._listings:
+            try:
+                with os.scandir(folder) as entries:
+                    self._listings[folder] = {entry.name: entry.is_dir() for entry in entries}
+            except OSError:
+                self._listings[folder] = {}
+        return self._listings[folder]
+
+
+def _absolute(node: ast.ImportFrom, module: str, is_package: bool) -> str | None:
+    """The module ``from <module> import …`` names, seen from ``module``."""
+    if not node.level:
+        return node.module
+    package = module.split(".") if module else []
+    if not is_package:
+        package = package[:-1]
+    if node.level > len(package):
+        return None
+    package = package[:len(package) - node.level + 1]
+    return ".".join([*package, *(node.module.split(".") if node.module else [])])
+
+
+def _allows(declared: set[str], name: str) -> bool:
+    """``name`` is a declared module, inside one, or a package on the way to one."""
+    return any(name == d or name.startswith(d + ".") or d.startswith(name + ".") for d in declared)
+
+
+def _read(file: Path) -> str | None:
+    try:
+        return file.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
 
 
 def _nearest_venv(folder: Path) -> Path | None:
@@ -110,11 +216,9 @@ def _search_paths(site: Path) -> list[tuple[Path, set[str]]]:
         return []
     for entry in entries:
         if entry.name.endswith(".dist-info"):
-            points = entry / "entry_points.txt"
-            if points.is_file():
-                declared |= declared_modules(points.read_text(encoding="utf-8"))
+            declared |= declared_modules(_read(entry / "entry_points.txt") or "")
         elif entry.suffix == ".pth":
-            for line in entry.read_text(encoding="utf-8").splitlines():
+            for line in (_read(entry) or "").splitlines():
                 path = line.strip()
                 if not path or path.startswith("#") or path.startswith(("import ", "import\t")):
                     continue
@@ -140,8 +244,8 @@ def declared_modules(entry_points: str) -> set[str]:
     return modules
 
 
-def _build_environment() -> list[tuple[Path, set[str]]]:
-    """The PySpirv modules installed where the backend runs."""
+def _running_environment() -> list[tuple[Path, set[str]]]:
+    """The PySpirv modules installed where this runs."""
     found: list[tuple[Path, set[str]]] = []
     for dist in importlib.metadata.distributions():
         declared = {ep.value.split(":")[0].strip() for ep in dist.entry_points if ep.group == "pyspirv.modules"}
@@ -152,7 +256,7 @@ def _build_environment() -> list[tuple[Path, set[str]]]:
         # An editable install keeps its source elsewhere, behind a .pth file.
         for file in dist.files or []:
             if file.suffix == ".pth":
-                for line in Path(str(dist.locate_file(file))).read_text(encoding="utf-8").splitlines():
+                for line in (_read(Path(str(dist.locate_file(file)))) or "").splitlines():
                     path = line.strip()
                     if path and not path.startswith(("#", "import ")) and Path(path).is_dir():
                         found.append((Path(path), declared))

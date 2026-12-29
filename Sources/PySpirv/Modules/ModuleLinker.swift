@@ -6,7 +6,10 @@
 //  definitions it uses into the shader, as if they were written there.
 //
 //  Every module an import names is found (`ShaderModules`), parsed and
-//  scanned for its top-level definitions and imports. Then the shader is
+//  scanned for its top-level definitions and imports. The packages above it
+//  are only found: a package's own source is read when something is taken
+//  from the package itself, so shader modules can live inside an ordinary
+//  Python package, whose `__init__.py` is not PySpirv. Then the shader is
 //  walked: a name that resolves to another module's definition — directly
 //  (`from noise import fbm`), through the module (`noise.fbm`), through a
 //  wildcard (`from noise import *`) or re-exported along a chain of modules —
@@ -27,6 +30,11 @@ final class ModuleLinker {
         /// For errors and `OpString`; nil for the shader being compiled.
         let file: String?
         let isPackage: Bool
+        /// Its text, parsed when first asked for.
+        private(set) lazy var body: Result<[Statement], any Error> = Result { try PySpirv.parse(source).body }
+        private let source: String
+        /// Scanned: what follows is filled in. See `ModuleLinker.read`.
+        fileprivate(set) var isRead = false
         /// `def`, `class` and `NAME = ...` at the top level, by name.
         var definitions: [String: Statement] = [:]
         /// Names bound by `import` / `from ... import`.
@@ -36,10 +44,11 @@ final class ModuleLinker {
         /// `__all__`: the names `*` exports, when declared.
         var exports: [String]?
 
-        init(name: String, file: String?, isPackage: Bool) {
+        init(name: String, file: String?, isPackage: Bool, source: String) {
             self.name = name
             self.file = file
             self.isPackage = isPackage
+            self.source = source
         }
 
         var isMain: Bool { name.isEmpty }
@@ -62,7 +71,12 @@ final class ModuleLinker {
 
     let modules: ShaderModules
     private var loaded: [String: LoadedModule] = [:]
-    private var loadOrder: [String] = []
+    /// The modules read, in order, and how many of them have had their
+    /// imports validated.
+    private var readOrder: [LoadedModule] = []
+    private var validated = 0
+    /// Inside the outermost `read`, which validates for the ones within it.
+    private var isReading = false
     /// Definitions pulled in so far, by qualified name (and ones being pulled in).
     private var included: Swift.Set<String> = []
     private var output: [Statement] = []
@@ -75,21 +89,16 @@ final class ModuleLinker {
     }
 
     /// The shader with every definition it uses from other modules added
-    /// before its own statements and its module imports removed. A shader
-    /// that imports nothing besides `pyspirv` comes back as it is.
-    func link(_ module: Module) throws -> Module {
+    /// before its own statements and its module imports removed. An entry
+    /// point it imports by name, and does not define, is that module's:
+    /// `from lib import vertex`. A shader that imports nothing besides
+    /// `pyspirv` comes back as it is.
+    func link(_ module: Module, entryPoints: [String] = []) throws -> Module {
         let body = module.body
         guard body.contains(where: Self.importsOtherModule) else { return module }
 
-        let main = LoadedModule(name: "", file: nil, isPackage: false)
-        try scan(main, body)
-        try validateImports(main)
-        var i = 0
-        while i < loadOrder.count {
-            let m = loaded[loadOrder[i]]!
-            try PySpirvError.attributing(to: m.file) { try validateImports(m) }
-            i += 1
-        }
+        let main = LoadedModule(name: "", file: nil, isPackage: false, source: "")
+        try read(main, body)
 
         let rewriter = ModuleRewriter(linker: self, module: main)
         for stmt in body {
@@ -102,6 +111,14 @@ final class ModuleLinker {
                 let rewritten = try rewriter.topLevel(stmt, renamedTo: nil)
                 output.append(rewritten)
             }
+        }
+        for name in entryPoints where main.definitions[name] == nil {
+            guard case .symbol(let m, let original)? = try resolve(name, in: main, line: 1),
+                  case .functionDef? = m.definitions[original] else { continue }
+            origins[name] = m.file
+            output.append(try PySpirvError.attributing(to: m.file) {
+                try ModuleRewriter(linker: self, module: m).topLevel(m.definitions[original]!, renamedTo: name)
+            })
         }
         return .module(output)
     }
@@ -117,26 +134,27 @@ final class ModuleLinker {
 
     // MARK: - Loading
 
-    /// Finds, parses and scans `name` and the packages above it.
-    @discardableResult
-    private func load(_ name: String, line: Int, from importer: LoadedModule) throws -> LoadedModule {
-        guard let module = try loadIfPresent(name, line: line, from: importer) else {
+    /// Finds `name`, which an import names.
+    private func find(_ name: String, line: Int) throws -> LoadedModule {
+        guard let module = try findIfPresent(name, line: line) else {
             throw PySpirvError("cannot import `\(name)`: no PySpirv module named `\(name)` (shader code can import `pyspirv` and PySpirv modules only)", line: line)
         }
         return module
     }
 
-    private func loadIfPresent(_ name: String, line: Int, from importer: LoadedModule) throws -> LoadedModule? {
+    /// Finds `name` and the packages above it, reading none of them.
+    private func findIfPresent(_ name: String, line: Int) throws -> LoadedModule? {
         if let m = loaded[name] { return m }
         if ShaderProgram.isShaderModule(name) {
-            let builtin = LoadedModule(name: name, file: nil, isPackage: true)
+            let builtin = LoadedModule(name: name, file: nil, isPackage: true, source: "")
+            builtin.isRead = true
             loaded[name] = builtin
             return builtin
         }
         let parts = name.split(separator: ".")
         if parts.count > 1 {
             let parent = parts.dropLast().joined(separator: ".")
-            guard let p = try loadIfPresent(parent, line: line, from: importer), p.isPackage else { return nil }
+            guard let p = try findIfPresent(parent, line: line), p.isPackage else { return nil }
         }
         switch modules.locate(name) {
         case .missing:
@@ -144,18 +162,32 @@ final class ModuleLinker {
         case .notShaderModule(let file):
             throw PySpirvError("cannot import `\(name)`: `\(file)` is installed but is not a PySpirv module (its package declares no `pyspirv.modules` entry point)", line: line)
         case .found(let located):
-            let module = LoadedModule(name: name, file: located.file, isPackage: located.isPackage)
+            let module = LoadedModule(name: name, file: located.file, isPackage: located.isPackage, source: located.source)
             loaded[name] = module
-            loadOrder.append(name)
-            let parsed = try PySpirvError.attributing(to: located.file) {
-                try PySpirv.parse(located.source)
-            }
-            try PySpirvError.attributing(to: located.file) { try scan(module, parsed.body) }
             return module
         }
     }
 
-    /// Records the top-level definitions, then loads what the imports name.
+    /// Scans `m`, unless it has been: from here on it has to be a PySpirv
+    /// module, its imports included.
+    private func read(_ m: LoadedModule, _ body: [Statement]? = nil) throws {
+        guard !m.isRead else { return }
+        m.isRead = true
+        readOrder.append(m)
+        let isOutermost = !isReading
+        isReading = true
+        defer { if isOutermost { isReading = false } }
+        try PySpirvError.attributing(to: m.file) { try scan(m, body ?? m.body.get()) }
+        // Modules may import each other: a name is looked up once none is
+        // halfway through being scanned, or being resolved.
+        while isOutermost, validated < readOrder.count {
+            let next = readOrder[validated]
+            validated += 1
+            try PySpirvError.attributing(to: next.file) { try validateImports(next) }
+        }
+    }
+
+    /// Records the top-level definitions, then finds what the imports name.
     /// The shader's own other statements are left to `ShaderProgram`; a
     /// module may only define and import.
     private func scan(_ m: LoadedModule, _ body: [Statement]) throws {
@@ -203,7 +235,7 @@ final class ModuleLinker {
             switch stmt {
             case .importStmt(let imp):
                 for alias in imp.names where !ShaderProgram.isShaderModule(alias.name) {
-                    try load(alias.name, line: imp.lineno, from: m)
+                    try read(find(alias.name, line: imp.lineno))
                     if let asName = alias.asName {
                         try bind(asName, .module(alias.name), in: m, line: imp.lineno)
                     } else {
@@ -214,9 +246,10 @@ final class ModuleLinker {
             case .importFrom(let imp):
                 if imp.level == 0, ShaderProgram.isShaderModule(imp.module ?? "") { continue }
                 let source = try absoluteModule(imp, in: m)
-                try load(source, line: imp.lineno, from: m)
+                let found = try find(source, line: imp.lineno)
                 for alias in imp.names {
                     if alias.name == "*" {
+                        try read(found)
                         m.stars.append((source, imp.lineno))
                     } else {
                         try bind(alias.asName ?? alias.name, .member(module: source, name: alias.name, line: imp.lineno), in: m, line: imp.lineno)
@@ -279,7 +312,7 @@ final class ModuleLinker {
     private func validateImports(_ m: LoadedModule) throws {
         for (_, binding) in m.bindings.sorted(by: { $0.key < $1.key }) {
             if case .member(let source, let name, let line) = binding {
-                _ = try resolveMember(loaded[source]!, name, line: line, in: m)
+                if case .module(let d) = try resolveMember(loaded[source]!, name, line: line) { try read(d) }
             }
         }
     }
@@ -289,6 +322,7 @@ final class ModuleLinker {
     /// What `name` means at the top level of `m`; nil when `m` does not bind
     /// it (a builtin, an input, or simply undefined).
     func resolve(_ name: String, in m: LoadedModule, line: Int) throws -> Binding? {
+        try read(m)
         if m.definitions[name] != nil { return .symbol(m, name) }
         let key = m.name + "|" + name
         guard !resolving.contains(key) else {
@@ -303,7 +337,7 @@ final class ModuleLinker {
                 return .module(loaded[d]!)
             case .member(let source, let member, let importLine):
                 return try PySpirvError.attributing(to: m.file) {
-                    try resolveMember(loaded[source]!, member, line: importLine, in: m)
+                    try resolveMember(loaded[source]!, member, line: importLine)
                 }
             }
         }
@@ -329,19 +363,59 @@ final class ModuleLinker {
     }
 
     /// `d`'s submodule `name`, when there is one.
-    func submodule(_ d: LoadedModule, _ name: String, line: Int, in importer: LoadedModule) throws -> LoadedModule? {
+    func submodule(_ d: LoadedModule, _ name: String, line: Int) throws -> LoadedModule? {
         guard d.isPackage else { return nil }
-        return try loadIfPresent(d.name + "." + name, line: line, from: importer)
+        return try findIfPresent(d.name + "." + name, line: line)
     }
 
-    /// `name` read from module `d` (`from d import name`, `d.name`): what `d`
-    /// binds it to, or its submodule of that name.
-    func resolveMember(_ d: LoadedModule, _ name: String, line: Int, in importer: LoadedModule) throws -> Binding {
+    /// `name` read from module `d` (`from d import name`, or `d.name` when
+    /// `asAttribute`): what `d` binds it to, or its submodule of that name.
+    /// A package not read so far stays so when it is only on the way to the
+    /// submodule: when its own source does not bind the name.
+    func resolveMember(_ d: LoadedModule, _ name: String, line: Int, asAttribute: Bool = false) throws -> Binding {
+        if !d.isRead, let sub = try submodule(d, name, line: line) {
+            // `import a.b` makes `b` an attribute of `a`, over what a `*` in `a` brings in.
+            var seen: Swift.Set<String> = []
+            if !binds(d, name, throughStars: !asAttribute, &seen) { return .module(sub) }
+        }
         if let b = try resolve(name, in: d, line: line) { return b }
-        if let sub = try submodule(d, name, line: line, in: importer) {
+        if let sub = try submodule(d, name, line: line) {
             return .module(sub)
         }
         throw PySpirvError("module `\(d.name)` has no `\(name)`", line: line)
+    }
+
+    /// Whether the text of `m` has something at its top level that binds
+    /// `name`, told without reading it as a PySpirv module, which it may not be.
+    private func binds(_ m: LoadedModule, _ name: String, throughStars: Bool, _ seen: inout Swift.Set<String>) -> Bool {
+        guard seen.insert(m.name).inserted, case .success(let body) = m.body else { return false }
+        func isName(_ e: Expression) -> Bool {
+            if case .name(let n) = e { return n.id == name }
+            return false
+        }
+        for stmt in body {
+            switch stmt {
+            case .functionDef(let d) where d.name == name: return true
+            case .classDef(let c) where c.name == name: return true
+            case .assign(let a) where a.targets.contains(where: isName): return true
+            case .annAssign(let a) where isName(a.target): return true
+            case .importStmt(let i):
+                if i.names.contains(where: { ($0.asName ?? String($0.name.prefix { $0 != "." })) == name }) { return true }
+            case .importFrom(let i):
+                guard let source = try? absoluteModule(i, in: m) else { continue }
+                for alias in i.names {
+                    if alias.name == "*" {
+                        if throughStars, let from = try? findIfPresent(source, line: i.lineno),
+                           binds(from, name, throughStars: true, &seen) { return true }
+                    } else if (alias.asName ?? alias.name) == name, !(source == m.name && alias.name == name) {
+                        // (`from . import name` is the submodule itself.)
+                        return true
+                    }
+                }
+            default: continue
+            }
+        }
+        return false
     }
 
     private static func same(_ a: Binding, _ b: Binding) -> Bool {

@@ -13,15 +13,17 @@ import PySwiftAST
 struct ShaderFunctionSignature {
     let name: String
     let params: [(name: String, type: ShaderType)]
+    /// Each parameter's default value, nil for one a call must give.
+    let defaults: [Expression?]
     let returnType: ShaderType
     let def: FunctionDef
     /// `@inline` / `@noinline`.
     let control: SpirvFunctionControl
     var id: SpirvId = 0
 
-    /// Takes a list of any length (`list[float2]`) or an array argument
-    /// (`Float2Array`): compiled once per argument types it is called with,
-    /// as the lengths and arrays come from the call, not from the `def`.
+    /// Takes a list of any length (`list[float2]`), an array argument
+    /// (`Float2Array`), a texture or a function: compiled once per argument
+    /// types it is called with, as those come from the call, not from the `def`.
     var isGeneric: Bool { params.contains { ShaderProgram.isOpen($0.type) } }
 }
 
@@ -56,6 +58,8 @@ final class ShaderProgram {
     /// The class the vertex stage returns, which the fragment stage may take
     /// whole instead of field by field.
     private(set) var varyingsStruct: ShaderType?
+    /// The depth the graphics target's fragment stage writes, if it returns one.
+    private(set) var fragmentDepth: FragmentDepth?
     /// Module-level names in the order they are declared, which is the order
     /// module variables are initialized in.
     private var declarationOrder: [String] = []
@@ -79,14 +83,27 @@ final class ShaderProgram {
             }
         }
         if case .graphics(let i) = target, let vertex = defs.first(where: { $0.name == i.vertexEntryPoint }) {
-            try PySpirvError.attributing(to: origin(of: vertex.name)) { try declare(vertex) }
-            try addVaryings(from: vertex, to: i.fragmentEntryPoint, arguments: i.arguments.map(\.name))
+            try PySpirvError.attributing(to: origin(of: vertex.name)) {
+                try declare(vertex)
+                try addVaryings(from: vertex, to: i.fragmentEntryPoint, arguments: i.arguments.map(\.name))
+            }
         }
-        for def in defs where functions[def.name] == nil {
+        var seen: [String: Int] = [:]
+        for def in defs {
+            if let first = seen.updateValue(def.lineno, forKey: def.name) {
+                throw PySpirvError("`\(def.name)` is already defined on line \(first): a name is one function, which can leave arguments out with default values", line: def.lineno)
+            }
+            // The vertex stage is already declared, above.
+            if functions[def.name] != nil { continue }
             try PySpirvError.attributing(to: origin(of: def.name)) { try declare(def) }
         }
         try promoteVariables(defs)
         for entry in entries.values.sorted(by: { $0.entryPoint < $1.entryPoint }) where functions[entry.entryPoint] == nil {
+            let name = entry.entryPoint
+            if let line = globals[name]?.line ?? lambdas[name]?.lambda.lineno {
+                // `vertex = lib.vertex` names a value, not a function.
+                throw PySpirvError("`\(name)` is an entry point, which an assignment does not make: write a `def \(name)`, or import one by that name, `from lib import \(name)`", line: line)
+            }
             let returns = entry.outputType.map { "\($0)" } ?? "Varyings"
             throw PySpirvError("shader needs a global `def \(entry.entryPoint)(...) -> \(returns):` entry point")
         }
@@ -135,6 +152,9 @@ final class ShaderProgram {
             }
             guard type.isScalar || type.isVector else {
                 throw PySpirvError("varying `\(name)` must be a scalar or vector, not `\(type)`", line: vertex.lineno)
+            }
+            if name == Self.pointSizeField, type != .float {
+                throw PySpirvError("`\(name)` is the size of the point the vertex draws, in pixels, and must be a `float`, not `\(type)`", line: vertex.lineno)
             }
             fragment.parameterTypes[name] = type
             fragment.parameterNames.removeAll { $0 == name }
@@ -308,13 +328,18 @@ final class ShaderProgram {
             throw PySpirvError("`\(def.name)` is already defined at module level", line: def.lineno)
         }
         let control = try Self.functionControl(def)
-        try Self.validateArguments(def.args, owner: "`\(def.name)`", line: def.lineno)
+        try Self.validateArguments(def.args, owner: "`\(def.name)`", line: def.lineno, allowingDefaults: true)
 
         let entry = entries[def.name]
+        if entry != nil, !def.args.defaults.isEmpty {
+            throw PySpirvError("`\(def.name)` is an entry point: the host gives its parameters, which have no default values", line: def.lineno)
+        }
         var params: [(String, ShaderType)] = []
         for arg in def.args.posonlyArgs + def.args.args {
             if let entry {
-                guard let type = try entry.parameterTypes[arg.arg]
+                // A texture is asked for by its annotation, so it may share its
+                // name with the vertex stage's attribute or varying.
+                guard let type = try textureParameter(arg, of: entry, line: def.lineno) ?? entry.parameterTypes[arg.arg]
                         ?? classParameter(arg.arg, annotation: arg.annotation, of: def) else {
                     let names = entry.parameterNames.joined(separator: ", ")
                     throw PySpirvError("`\(def.name)` parameter `\(arg.arg)` is not a shader input; available: \(names)" + attributeHint(arg.annotation, of: def), line: def.lineno)
@@ -350,7 +375,11 @@ final class ShaderProgram {
         }
         if let entry {
             if let expected = entry.outputType {
-                if returnType != expected {
+                if case .graphics = target {
+                    if returnType != expected {
+                        fragmentDepth = try Self.fragmentDepth(of: returnType, returnedBy: def.name, line: def.lineno)
+                    }
+                } else if returnType != expected {
                     throw PySpirvError("`\(def.name)` must return `\(expected)` (the pixel color)", line: def.lineno)
                 }
             } else if case .structure = returnType {
@@ -360,8 +389,40 @@ final class ShaderProgram {
             }
         }
 
-        functions[def.name] = ShaderFunctionSignature(name: def.name, params: params, returnType: returnType, def: def, control: control)
+        // They belong to the last parameters. The parser takes one before a
+        // parameter that has none, where Python has a syntax error: it then
+        // stands before the annotation of the parameter it would go to.
+        for (arg, value) in zip((def.args.posonlyArgs + def.args.args).suffix(def.args.defaults.count), def.args.defaults) {
+            if let annotation = arg.annotation.flatMap(Self.start), let start = Self.start(value), start < annotation {
+                throw PySpirvError("`\(def.name)`: parameter `\(arg.arg)` has no default value and follows one that has", line: def.lineno)
+            }
+        }
+        let defaults = Array(repeating: nil, count: params.count - def.args.defaults.count) + def.args.defaults.map(Optional.some)
+        functions[def.name] = ShaderFunctionSignature(name: def.name, params: params, defaults: defaults, returnType: returnType, def: def, control: control)
         functionOrder.append(def.name)
+    }
+
+    /// Where an expression begins, line and column.
+    private static func start(_ e: Expression) -> (Int, Int)? {
+        switch e {
+        case .name(let n): return (n.lineno, n.colOffset)
+        case .constant(let c): return (c.lineno, c.colOffset)
+        case .unaryOp(let u): return (u.lineno, u.colOffset)
+        case .lambda(let l): return (l.lineno, l.colOffset)
+        case .binOp(let b): return start(b.left)
+        case .call(let c): return start(c.fun)
+        case .attribute(let a): return start(a.value)
+        case .subscriptExpr(let s): return start(s.value)
+        default: return nil
+        }
+    }
+
+    /// The target's texture an entry point's parameter annotated `Texture` or
+    /// `TextureCube` names.
+    private func textureParameter(_ arg: Arg, of entry: EntrySignature, line: Int) throws -> ShaderType? {
+        guard let annotation = arg.annotation, let index = target.textures.firstIndex(where: { $0.name == arg.arg }),
+              try resolveType(annotation, line: line).isTexture else { return nil }
+        return .texture(target.textures[index].kind, index: index)
     }
 
     /// Why a vertex stage's unknown parameter is no vertex attribute either:
@@ -419,14 +480,14 @@ final class ShaderProgram {
         functions[name]?.id = id
     }
 
-    static func validateArguments(_ args: Arguments, owner: String, line: Int) throws {
+    static func validateArguments(_ args: Arguments, owner: String, line: Int, allowingDefaults: Bool = false) throws {
         if args.vararg != nil || args.kwarg != nil {
             throw PySpirvError("\(owner): *args / **kwargs are not supported", line: line)
         }
         if !args.kwonlyArgs.isEmpty {
             throw PySpirvError("\(owner): keyword-only parameters are not supported", line: line)
         }
-        if !args.defaults.isEmpty {
+        if !args.defaults.isEmpty, !allowingDefaults {
             throw PySpirvError("\(owner): default parameter values are not supported", line: line)
         }
     }
@@ -439,12 +500,13 @@ final class ShaderProgram {
 
     /// A parameter type whose length (or array, or texture) comes from the
     /// argument: `list[T]`, at any depth, the array argument types
-    /// (`Float2Array`) and `Texture`.
+    /// (`Float2Array`), `Texture`, `TextureCube` and `Callable`.
     static func isOpen(_ type: ShaderType) -> Bool {
         switch type {
         case .array(let e, let n): return n < 0 || isOpen(e)
         case .floatArray(let argument, _): return argument < 0
-        case .texture(let index): return index < 0
+        case .texture(_, let index): return index < 0
+        case .callable(let to, _, _): return to == nil
         case .tuple(let members): return members.contains(where: isOpen)
         default: return false
         }
@@ -470,7 +532,7 @@ final class ShaderProgram {
             return actual
         case (.floatArray(_, let e), .array(let a, let m)) where bind(e, to: a) != nil:
             return .array(e, m)
-        case (.texture, .texture(let index)) where index >= 0:
+        case (.texture(let d, _), .texture(let a, let index)) where d == a && index >= 0:
             return actual
         case (.tuple(let ds), .tuple(let as_)) where ds.count == as_.count:
             var bound: [ShaderType] = []
@@ -493,7 +555,7 @@ final class ShaderProgram {
 
     /// An annotation's `Texture` (bound to none) against the input's (bound to one).
     private static func isTexture(_ declared: ShaderType, _ input: ShaderType) -> Bool {
-        if case .texture = declared, case .texture = input { return true }
+        if case .texture(let a, _) = declared, case .texture(let b, _) = input { return a == b }
         return false
     }
 
@@ -512,6 +574,9 @@ final class ShaderProgram {
             if let t = ShaderType.named(n.id) { return t }
             if let t = ShaderType.argumentArray(named: n.id) { return t }
             if let t = ShaderType.texture(named: n.id) { return t }
+            if n.id == "Callable" {
+                throw PySpirvError("`Callable` says what the function takes and returns: `Callable[[float2], float]`", line: line)
+            }
             throw PySpirvError("unknown type `\(n.id)`", line: line)
         case .attribute(let a):
             if let t = ShaderType.named(a.attr) { return t }
@@ -522,11 +587,14 @@ final class ShaderProgram {
             if case .string(let s) = c.value, let t = ShaderType.named(s) { return t }
             throw PySpirvError("unsupported type annotation", line: line)
         case .subscriptExpr(let sub):
-            // tuple[float, float3] / list[float4]
-            guard case .name(let generic) = sub.value else {
-                throw PySpirvError("unsupported type annotation", line: line)
+            // tuple[float, float3] / list[float4] / Callable[[float2], float]
+            let generic: String
+            switch sub.value {
+            case .name(let n): generic = n.id
+            case .attribute(let a) where a.attr == "Callable": generic = a.attr
+            default: throw PySpirvError("unsupported type annotation", line: line)
             }
-            switch generic.id {
+            switch generic {
             case "tuple":
                 let elements: [Expression]
                 if case .tuple(let t) = sub.slice { elements = t.elts } else { elements = [sub.slice] }
@@ -534,8 +602,17 @@ final class ShaderProgram {
             case "list":
                 // The length comes from the value; -1 marks "any length" until then.
                 return .array(try resolveType(sub.slice, line: line, classes: classes), -1)
+            case "Callable":
+                guard case .tuple(let t) = sub.slice, t.elts.count == 2, case .list(let parameters) = t.elts[0] else {
+                    throw PySpirvError("`Callable` says what the function takes and returns: `Callable[[float2], float]`", line: line)
+                }
+                var returns = ShaderType.void
+                if case .constant(let c) = t.elts[1], case .none = c.value {} else {
+                    returns = try resolveType(t.elts[1], line: line, classes: classes)
+                }
+                return .callable(to: nil, parameters: try parameters.elts.map { try resolveType($0, line: line, classes: classes) }, returns: returns)
             default:
-                throw PySpirvError("unknown generic type `\(generic.id)`; use tuple[...] or list[...]", line: line)
+                throw PySpirvError("unknown generic type `\(generic)`; use tuple[...], list[...] or Callable[[...], ...]", line: line)
             }
         default:
             throw PySpirvError("unsupported type annotation", line: line)

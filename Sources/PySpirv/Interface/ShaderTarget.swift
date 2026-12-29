@@ -31,6 +31,12 @@ public enum ShaderTarget: Sendable {
         }
     }
 
+    /// Every entry point the target compiles, by Python name.
+    var entryPoints: [String] {
+        if case .graphics(let i) = self { return [i.vertexEntryPoint, i.fragmentEntryPoint] }
+        return [entryPoint]
+    }
+
     /// Where the view's own pixels are bound for `layer()`, when the target
     /// samples them.
     var contentBinding: (set: Int, binding: Int)? {
@@ -102,8 +108,9 @@ public enum ShaderTarget: Sendable {
 /// reads.
 ///
 /// In the Python module it is a parameter of the entry point and a callable:
-/// a texture called `a` is sampled as `a(uv)` and measured as `a_size` (its
-/// pixel size, `int2`). Declaring it as a parameter is how the module says it
+/// a texture called `a` is sampled as `a(uv)`, or `a(direction)` for a cube
+/// map, and measured as `a_size` (its pixel size, `int2`; a cube's is that of
+/// a face). Declaring it as a parameter is how the module says it
 /// wants it; the image itself is a module-level uniform, like an array
 /// argument, so nothing is passed at the call.
 public struct ShaderTexture: Sendable, Hashable {
@@ -113,13 +120,18 @@ public struct ShaderTexture: Sendable, Hashable {
     public let binding: Int
     /// The image is stored top-down rather than y-up like shader space, so
     /// `a(p)` reads it at `(p.x, 1 - p.y)` and sees it upright. A
-    /// `RenderTexture`, like a ThorVG canvas's own image, is top-down.
+    /// `RenderTexture`, like a ThorVG canvas's own image, is top-down. It says
+    /// nothing of a cube map: a direction means the same texel either way.
     public let isTopDown: Bool
+    /// What the module's parameter is annotated as, and so the view the host
+    /// binds: a 2D image, or a cube.
+    public let kind: ShaderTextureKind
 
-    public init(name: String, binding: Int, isTopDown: Bool = true) {
+    public init(name: String, binding: Int, isTopDown: Bool = true, kind: ShaderTextureKind = .image) {
         self.name = name
         self.binding = binding
         self.isTopDown = isTopDown
+        self.kind = kind
     }
 }
 
@@ -371,8 +383,8 @@ struct EntrySignature {
 
     private static func addAttributes(_ attributes: [ShaderVertexAttribute], to types: inout [String: ShaderType]) throws {
         for attribute in attributes {
-            if types[attribute.name] != nil {
-                throw PySpirvError("vertex attribute `\(attribute.name)` clashes with an input, argument or texture of the same name")
+            if let other = types[attribute.name], !other.isTexture {
+                throw PySpirvError("vertex attribute `\(attribute.name)` clashes with an input or argument of the same name")
             }
             guard ShaderVertexAttribute.canBe(attribute.type) else {
                 throw PySpirvError("vertex attribute `\(attribute.name)` is a `\(attribute.type)`; an attribute is a float, int or uint, or a vector of them")
@@ -389,7 +401,7 @@ struct EntrySignature {
             if types[texture.name] != nil {
                 throw PySpirvError("texture `\(texture.name)` clashes with a built-in input or argument name")
             }
-            types[texture.name] = .texture(index: index)
+            types[texture.name] = .texture(texture.kind, index: index)
         }
     }
 

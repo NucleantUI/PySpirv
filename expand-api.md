@@ -23,7 +23,8 @@ sometimes a target or interface change, and sometimes something from the host
   - Decorations: `Location`, `BuiltIn`, `Binding`, `DescriptorSet`, `Block`,
     `BufferBlock`, `ArrayStride`, `Flat`, `NonReadable`, plus `Offset` and
     `NonWritable` on block members.
-  - Built-ins: `FragCoord`, `FrontFacing`, `PointCoord`, `Position`,
+  - Built-ins: `FragCoord`, `FrontFacing`, `PointCoord`, `FragDepth` (with
+    `DepthReplacing`, `DepthGreater`, `DepthLess`), `Position`, `PointSize`,
     `VertexIndex`, `InstanceIndex`, `GlobalInvocationId`.
 - **Images:** 2D sampled images read at explicit LOD 0 (`layer(p)`, `a(uv)`),
   at a level (`a(uv, lod)`) or by gradients (`a(uv, dx, dy)`), their size
@@ -94,11 +95,6 @@ NucleantVulkan's NagaWebGPU take it without a patch:
     NucleantVulkan doesn't enable it yet.
   - Spirv2PySpirv refuses it today ("opDemoteToHelperInvocation is not
     supported"). Add the reverse mapping in the same change.
-- **Depth output** → built-in `FragDepth` plus execution mode
-  `DepthReplacing`, with `DepthGreater` / `DepthLess` as hints.
-  - `main` would return a class (colour, depth), the way the vertex stage
-    returns its varyings.
-  - Host: a depth attachment.
 - **More inputs:**
   - `sample_id` and `sample_position` (`SampleId`, `SamplePosition`; capability
     `SampleRateShading`).
@@ -166,7 +162,7 @@ Inside `.computeImage` itself:
 
 Today: `a(uv)` reads a 2D sampled image at explicit LOD 0, `a(uv, lod)` at a
 level and `a(uv, dx, dy)` at the level its gradients pick, and `a_size` gives
-its size.
+its size. A `TextureCube` is read the same ways, by a direction.
 
 - **No implicit LOD.** `OpImageSampleImplicitLod` takes its derivatives where
   it stands, so inside an `if` its level is undefined, and WGSL refuses it
@@ -177,18 +173,17 @@ its size.
 - **`gather(a, uv, component)`** → `OpImageGather`.
 - **`a_levels`** → `OpImageQueryLevels`. Its capability, `ImageQuery`, is
   already requested for `a_size`.
-- **Other image shapes:** cube maps (`SpirvDim.cube`) for environments and
-  reflections, 3D (`.dim3D`) for colour LUTs, and 2D arrays. `ShaderTexture`
-  would carry a kind, and the host would bind that view type.
+- **Other image shapes:** 3D (`.dim3D`) for colour LUTs, and 2D arrays: a kind
+  each in `ShaderTextureKind`, as cube maps are, with the view the host binds.
 - **Depth comparison**, `sample_compare(a, uv, ref)` → a depth image plus
   `OpImageSampleDrefExplicitLod`. For shadow maps, once the host has a depth
   pass.
 
 ## Language features over existing SPIR-V
 
-- **More of `match`.** Guards (`case 1 if c:`) need PySwiftAST to parse them;
-  it reads the pattern as an expression today. Selection hints (`.flatten`,
-  `.dontFlatten`) have no Python spelling yet.
+- **More of `match`.** Guards (`case 1 if c:`) are refused today: `OpSwitch`
+  has none, so a guarded case would have to fall on to the ones after it.
+  Selection hints (`.flatten`, `.dontFlatten`) have no Python spelling yet.
 - **Specialization constants.** A module constant the host may override when
   it creates the pipeline, e.g. `STEPS: Spec[int] = 64`.
   - SPIR-V: `OpSpecConstant` / `OpSpecConstantTrue` / `OpSpecConstantFalse` /
@@ -251,22 +246,12 @@ its size.
 - **8-bit ints:** storage needs `SPV_KHR_8bit_storage`, for little gain.
 - **Kernel / OpenCL instructions:** Vulkan takes `Shader` modules only.
 
-## Gaps found while checking the docs
-
-These are not SPIR-V additions, just things the docs now record as missing:
-
-- **A `list[...]` parameter crashes the compiler** ("Range requires lowerBound
-  <= upperBound") instead of reporting an error. List parameters aren't
-  supported, so the frontend should refuse them by name.
-- **The editor stub has no `Texture`.** `scripts/generate_stub.py` doesn't
-  know the type, so an editor flags `a: Texture`.
-
 ## Suggested order
 
 1. ~~The library functions and source lines. Small, with no host change and no
    version bump.~~ Done.
-2. Texture variants: `fetch`, `a_levels`. (`a(uv, lod)` and
-   `a(uv, dx, dy)` are done.)
+2. Texture variants: `fetch`, `a_levels`. (`a(uv, lod)`, `a(uv, dx, dy)` and
+   cube maps are done.)
 3. ~~`match` → `OpSwitch`, and the control hints.~~ Done.
 4. The general compute target: buffers, shared memory, barriers, atomics. The
    biggest item, but the host parts exist.
