@@ -99,6 +99,11 @@ final class ShaderProgram {
         }
         try promoteVariables(defs)
         for entry in entries.values.sorted(by: { $0.entryPoint < $1.entryPoint }) where functions[entry.entryPoint] == nil {
+            let name = entry.entryPoint
+            if let line = globals[name]?.line ?? lambdas[name]?.lambda.lineno {
+                // `vertex = lib.vertex` names a value, not a function.
+                throw PySpirvError("`\(name)` is an entry point, which an assignment does not make: write a `def \(name)`, or import one by that name, `from lib import \(name)`", line: line)
+            }
             let returns = entry.outputType.map { "\($0)" } ?? "Varyings"
             throw PySpirvError("shader needs a global `def \(entry.entryPoint)(...) -> \(returns):` entry point")
         }

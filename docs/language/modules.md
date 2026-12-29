@@ -38,7 +38,8 @@ def fragment(s: Seen, albedo: Texture) -> float4:
     return albedo(s.uv)
 ```
 
-`from lib import standard as vertex` and `from lib import *` do the same. The
+`from lib import standard as vertex` and `from lib import *` do the same; an
+assignment, `vertex = lib.vertex`, does not. The
 shader's own definition comes before one a `*` brings in, and an entry point it
 does not import by name is just a function of its module.
 

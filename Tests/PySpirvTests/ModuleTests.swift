@@ -610,6 +610,21 @@ struct ModuleDiscoveryTests {
         try compileModules("from lib import main\n", ["lib": "def main(uv: float2) -> float4:\n    return float4(uv, 0.0, 1.0)\n"])
     }
 
+    @Test("an assignment makes no entry point, and says what does", arguments: [
+        "import lib\nfrom lib import Seen\nvertex = lib.vertex\n",
+        "from lib import Seen\n\nvertex = lambda position: Seen(position, position.xy)\n",
+    ])
+    func assignedStage(_ source: String) {
+        do {
+            _ = try compileStages(source + "\ndef fragment(uv: float2) -> float4:\n    return float4(uv, 0.0, 1.0)\n")
+            Issue.record("expected an error")
+        } catch let error as PySpirvError {
+            #expect(error.message.contains("import one by that name, `from lib import vertex`") && error.line == 3, "got: \(error)")
+        } catch {
+            Issue.record("unexpected \(error)")
+        }
+    }
+
     @Test("an error in an imported stage is at its line in its file")
     func importedStageErrors() {
         func expectError(_ lib: String, _ needle: String, line: Int, sourceLocation: SourceLocation = #_sourceLocation) {
