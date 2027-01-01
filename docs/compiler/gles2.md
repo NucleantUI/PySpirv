@@ -53,13 +53,17 @@ void main(void) {
   `texcoord-attribute` and `color-attribute`, beside uniforms and shader
   arguments. Any other parameter is an attribute of its own name, as in
   [SPIR-V](../targets/graphics.md#vertex-attributes), if it is a float or a
-  vector of them; `attributes`, when set, says which there are. `vertex_index` and `instance_index` have no
-  OpenGL ES 2 counterpart. A vertex stage that takes no attribute computes
-  the same position for every vertex.
+  vector of them; `attributes`, when set, says which there are. `color` is
+  the `color-uniform` instead when that is set, its alpha times the
+  `opacity-uniform`, as in the generated vertex stage. `vertex_index` and
+  `instance_index` have no OpenGL ES 2 counterpart. A vertex stage that takes
+  no attribute computes the same position for every vertex.
 - **The app sets the uniforms.** `resolution` is the quad's size in pixels.
   `mouse` and `mouse_click` are y-up in it.
 - **Shader arguments** (`arguments = ["gain:float"]`, `--arg gain:float`)
-  become uniforms of the same name.
+  become uniforms of the same name. One called `position`, `texcoord` or
+  `color` is the argument in a graphics target too, as in SPIR-V, and not
+  the attribute.
 - **`layer(uv)`** samples the content sampler, `u_content` by default.
   `content = true` reads it as stored, as `texture2D` does;
   `content-top-down` flips the coordinate, as in SPIR-V.
@@ -75,6 +79,10 @@ void main(void) {
   get a `_` after them (`input_`), and a shader's own name that an option or
   another declaration takes gets a number (`v_uv_2`). The Python entry point
   is `py_main` (`py_vertex`, `py_fragment`), and `main()` calls it.
+- **An attribute, a uniform and a sampler keep their names**, which are the
+  app's. A graphics target's varying is the shader's own, `v_<field>`, and
+  gets the number when the program has that name already: the field `color`
+  beside an attribute the app calls `v_color` is the varying `v_color_2`.
 
 ## Options
 
@@ -94,8 +102,8 @@ property of `GLES2Options` in Swift:
 | `attributes` | `--attribute name:kind`, repeated | none | the attributes a graphics target's `vertex` may take besides those three, and no others, each a parameter of its own name: `["normal:float3", "size:float"]`, kinds `float` to `float4`; none: whatever it declares |
 | `texcoord-attribute` | `--texcoord-attribute` | `a_texcoord` | the `vec2` texture coordinate attribute, passed on as `uv`; a graphics target's `texcoord` |
 | `color-attribute` | `--color-attribute` | `a_color` | the `vec4` color attribute, passed on as `color`; a graphics target's `color` |
-| `color-uniform` | `--color-uniform` | none | a `vec4` uniform the color is instead |
-| `opacity-uniform` | `--opacity-uniform` | none | a `float` uniform the color's alpha is multiplied by |
+| `color-uniform` | `--color-uniform` | none | a `vec4` uniform the color is instead, a graphics target's `color` too |
+| `opacity-uniform` | `--opacity-uniform` | none | a `float` uniform that color's alpha is multiplied by |
 | `position-matrices` | `--position-matrix`, repeated | none | `mat4` uniforms the position is multiplied by, left to right, in the generated vertex stage and after a graphics target's `vertex`; none: it is already in clip space |
 | `uv-varying` | `--uv-varying` | `v_uv` | the varying `uv` is read from |
 | `color-varying` | `--color-varying` | `v_color` | the varying `color` is read from |
@@ -104,7 +112,10 @@ property of `GLES2Options` in Swift:
 The vertex stage declares only what the fragment stage reads: no
 `a_texcoord` for a shader that never takes `uv`, no color for one that never
 takes `color`. A name must be one GLSL lets a shader declare, and no two
-options may share one.
+that the target uses may be the same. A graphics target has no `uv-varying`
+or `color-varying`, so `color-attribute = "v_color"` is fine there though
+`color-varying` is `v_color` by default; nor has a compute target a color,
+or a target without `content` a content sampler.
 
 ### Kivy
 
@@ -152,6 +163,18 @@ attributes = ["v_normal:float3", "size:float"]
 def vertex(position: float3, v_normal: float3, size: float) -> V: ...
 ```
 
+The canvas's `Color` and the widget's opacity reach a graphics target as
+they reach the generated vertex stage: with `color-uniform = "color"` and
+`opacity-uniform = "opacity"`, `vertex`'s `color` is Kivy's `color` uniform,
+its alpha times `opacity`. A mesh that has a color of its own for each
+vertex takes that one under its own name beside it:
+
+```py
+# Mesh(fmt=[(b"pos", 2, "float"), (b"v_color", 4, "ubyte")])
+def vertex(pos: float2, v_color: float4, color: float4) -> V:
+    return V(float4(pos, 0.0, 1.0), tint=v_color * color)
+```
+
 A Kivy `ShaderTransition` sets a `t` uniform and two textures:
 `def main(uv: float2, t: float, tex_in: Texture, tex_out: Texture)` with
 `arguments = ["t:float"]` declares them.
@@ -169,19 +192,18 @@ rules these out. Each one is an error at its line:
 | `while` | only `for` loops are guaranteed: write `for i in range(N):` with a `break` |
 | `range(n)` with `n` computed at run time | loop bounds must be constants (arithmetic on constants, `RADIUS + 1`, is fine); loop to a constant maximum and `break` |
 | assigning a loop counter in the loop | the counter is constant in the body |
-| `xs[i]`, `v[i]` with `i` computed at run time | indices are constants and `for` counters, or expressions of them |
 | `uint`, `short`, `ushort` | no unsigned or 16-bit integers |
 | `&`, `\|`, `^`, `~`, `<<`, `>>` on integers | no bitwise operators (on bools they are `&&`, `\|\|`, `^^`) |
 | `float2x3` and other non-square matrices | square matrices only |
 | `transpose`, `determinant`, `inverse` | no matrix functions |
 | `isnan`, `isinf`, `modf`, `frexp`, `ldexp`, packing, bit functions | not in GLSL ES 1.00 |
 | fine and coarse derivatives | only `dFdx`, `dFdy`, `fwidth` |
-| array arguments (`FloatArray`), class and list inputs | uniforms have a fixed size, and there are no storage buffers |
+| array arguments (`FloatArray`), class and list inputs | uniforms have a fixed size, and there are no storage buffers; what a vertex stage reads for each instance can be [vertex attributes](#one-shader-for-vulkan-and-opengl-es-2) |
 | a texture's level or gradients, `a(p, lod)`, `a(p, dx, dy)` | the GPU picks the level itself, so `a(p)` reads the mipmaps there |
 | [writing the depth](../targets/graphics.md#writing-the-depth) of a fragment | no `gl_FragDepth` |
 | a vertex attribute and a texture of one name | one program has one of each name |
 | `int` and `uint` vertex attributes | attributes are floats |
-| `vertex_index`, `instance_index` | no `gl_VertexID`, no instancing: take the vertex attributes, `position`, `texcoord`, `color` |
+| `vertex_index`, `instance_index` | no `gl_VertexID`, no instancing: take vertex attributes, `position`, `texcoord`, `color` or [any of your own](#one-shader-for-vulkan-and-opengl-es-2) |
 | integer or bool varyings | only floats are interpolated |
 | a function returning a list, a class or tuple holding one | arrays cannot be returned, nor structs holding them assigned |
 
@@ -198,6 +220,10 @@ Some things it lacks are written out instead, with the same results:
 - `match` becomes an `if` chain, since there is no `switch`.
 - A list literal fills a local array element by element, since there is no
   array constructor. A list is assigned element by element.
+- An index computed at run time, `xs[k]`, `v[k]`, `m[k]`, read or assigned,
+  is a `for` loop over the elements that takes the one at `k`, since only
+  constants and `for` counters index in GLSL ES 1.00. It costs a step for
+  each element, so index by a `for` counter where the list is long.
 - `float3x3(m)` from another matrix is built column by column.
 
 For example, a bitwise `&` stops the build at its line:
@@ -206,6 +232,38 @@ For example, a bitwise `&` stops the build at its line:
 glow.py:2: error: a bitwise operation has no OpenGL ES 2 form
     k = int(uv.x * 8.0) & 3
 ```
+
+### One shader for Vulkan and OpenGL ES 2
+
+A vertex stage that draws many of one shape usually reads each instance from
+a list input, and its corner from `vertex_index`:
+
+```py
+def vertex(vertex_index: int, instance_index: int, rects: list[Rect]) -> Corner:
+    rect = rects[instance_index]
+    return Corner(float4(rect.center + quad_corner(vertex_index) * rect.size, 0.0, 1.0), color=rect.tint)
+```
+
+OpenGL ES 2 has none of the three. What all of them stand for, it has:
+[vertex attributes](../targets/graphics.md#vertex-attributes). The same
+stage with the corner and each field as a parameter compiles to both
+formats:
+
+```py
+def vertex(corner: float2, center: float2, size: float2, tint: float4) -> Corner:
+    return Corner(float4(center + corner * size, 0.0, 1.0), color=tint)
+```
+
+How often an attribute changes is the app's to say, not the shader's. In
+Vulkan `corner` comes from a vertex buffer of one quad and the others from
+one read once an instance (`VK_VERTEX_INPUT_RATE_INSTANCE`). In OpenGL ES 2
+the app repeats them for every corner, or feeds them once an instance where
+the device has `ANGLE_instanced_arrays` or `EXT_instanced_arrays`.
+
+A corner that is one number, the vertex's index, works too:
+`quad_corner(int(corner))` with `corner: float`, since the
+[quad helpers](../stdlib/vertex.md) index a list by it and an index computed
+at run time is written out.
 
 ## Spirv2GLSL
 
@@ -240,7 +298,8 @@ let fragment = try translator.translate(stage: .fragment, varyingNames: vertex.v
 | `OpImageQuerySize` | an `ivec2` uniform `<sampler>_size` the app sets |
 
 Structured control flow becomes `if` / `else if` (a switch too), phis
-variables, loops Appendix A `for` loops. `loopsFollowAppendixA = false`
-(`--any-loops`) writes any other loop as `while (true)`, for drivers that run
-them, instead of refusing it. `#version` and the float precision are options;
-with no `#version` the source also compiles as desktop GLSL.
+variables, loops Appendix A `for` loops, and an index computed at run time
+such a loop over the elements. `loopsFollowAppendixA = false` (`--any-loops`)
+writes any other loop as `while (true)` and such an index as it is, for
+drivers that run them. `#version` and the float precision are options; with
+no `#version` the source also compiles as desktop GLSL.

@@ -20,6 +20,10 @@
 //                        position through the matrices to gl_Position, the
 //                        other fields `v_<field>` varyings
 //
+//  An attribute, a uniform and a sampler are the app's names and are kept. A
+//  varying is the shader's own, and gets a number (`v_color_2`) when the
+//  program has one of the app's names already.
+//
 
 import SpirvCore
 
@@ -34,27 +38,39 @@ extension ShaderCompiler {
 
     // MARK: Interface variables
 
-    /// The module variable `name` of `storage`, made once; one name is one variable.
-    private func glVariable(_ name: String, _ type: ShaderType, _ storage: SpirvStorageClass, line: Int,
+    /// The module variable `name` of `storage`, made once; one name is one
+    /// variable. `key` is what it is known by when that is not its name: a
+    /// fragment stage's varying, which the vertex stage names.
+    private func glVariable(_ name: String, key: String? = nil, _ type: ShaderType, _ storage: SpirvStorageClass, line: Int,
                             decorate: (SpirvId) -> Void = { _ in }) throws -> SpirvId {
-        if let known = glVariables[name] {
+        if let known = glVariables[key ?? name] {
             guard known.type == type, known.storage == storage else {
-                throw PySpirvError("`\(name)` is both a `\(known.type)` and a `\(type)` in the OpenGL ES 2 interface", line: line)
+                throw PySpirvError("`\(name)` is both \(Self.glKind(known.storage)) (`\(known.type)`) and \(Self.glKind(storage)) (`\(type)`): an OpenGL ES 2 program holds one of a name", line: line)
             }
             return known.id
         }
         let v = builder.globalVariable(type: type, storage: storage, name: name)
         decorate(v)
-        glVariables[name] = (v, type, storage)
+        glVariables[key ?? name] = (v, type, storage)
         return v
+    }
+
+    /// What a variable of the OpenGL ES 2 interface is, for a message. Under
+    /// its own name an `Input` is the vertex stage's.
+    private static func glKind(_ storage: SpirvStorageClass) -> String {
+        switch storage {
+        case .input: return "a vertex attribute"
+        case .output: return "a varying"
+        default: return "a uniform"
+        }
     }
 
     private func glUniform(_ name: String, _ type: ShaderType, line: Int) throws -> SpirvId {
         try glVariable(name, type, .uniformConstant, line: line)
     }
 
-    private func glInput(_ name: String, _ type: ShaderType, location: Int, line: Int) throws -> SpirvId {
-        try glVariable(name, type, .input, line: line) { self.builder.decorate($0, .location, [UInt32(location)]) }
+    private func glInput(_ name: String, key: String? = nil, _ type: ShaderType, location: Int, line: Int) throws -> SpirvId {
+        try glVariable(name, key: key, type, .input, line: line) { self.builder.decorate($0, .location, [UInt32(location)]) }
     }
 
     private func glOutput(_ name: String, _ type: ShaderType, location: Int, line: Int) throws -> SpirvId {
@@ -208,9 +224,10 @@ extension ShaderCompiler {
 
         // Vertex: the attributes in, gl_Position and the varyings out.
         let position = try glBuiltIn(.position, "gl_Position", .float(4), .output, line: vertexLine)
+        let varyingNames = glVaryingNames(varyings.map(\.0), interface, options)
         var outputs: [SpirvId] = []
-        for (k, (name, type)) in varyings.enumerated() {
-            let v = try glOutput("v_" + name, type, location: k, line: vertexLine)
+        for (k, (_, type)) in varyings.enumerated() {
+            let v = try glOutput(varyingNames[k], type, location: k, line: vertexLine)
             outputs.append(v)
         }
         var pointSize: SpirvId?
@@ -235,7 +252,22 @@ extension ShaderCompiler {
                     case .texcoordAttribute:
                         args.append(try attribute(options.texcoordAttribute, .float(2), location: 1).id)
                     case .colorAttribute:
-                        args.append(try attribute(options.colorAttribute, .float(4), location: 2).id)
+                        // As the generated vertex stage has it: the uniform
+                        // instead when the options name one, its alpha times
+                        // the opacity's.
+                        var color: Value
+                        if let uniform = options.colorUniform {
+                            color = e.load(try self.glUniform(uniform, .float(4), line: vertexLine), type: .float(4))
+                        } else {
+                            color = try attribute(options.colorAttribute, .float(4), location: 2)
+                        }
+                        if let uniform = options.opacityUniform {
+                            let opacity = e.load(try self.glUniform(uniform, .float, line: vertexLine), type: .float)
+                            let one = e.builder.constant(float: 1)
+                            let scale = e.emit(.opCompositeConstruct, type: .float(4), [one, one, one, opacity.id])
+                            color = e.emit(.opFMul, type: .float(4), [color.id, scale.id])
+                        }
+                        args.append(color.id)
                     case .vertexIndex:
                         let v = try self.glBuiltIn(.vertexIndex, "gl_VertexIndex", .int, .input, line: vertexLine)
                         args.append(e.load(v, type: .int).id)
@@ -273,10 +305,10 @@ extension ShaderCompiler {
         let color = try glOutput("gl_FragColor", .float(4), location: 0, line: fragmentLine)
         try glEntryPoint(.fragment, def: fragmentLine, file: program.origin(of: interface.fragmentEntryPoint)) { e in
             func varying(_ k: Int) throws -> Value {
-                let (name, type) = varyings[k]
-                // The vertex stage's output's location; its name is the vertex stage's.
-                let v = try self.glInput("f_v_" + name, type, location: k, line: fragmentLine)
-                return e.load(v, type: type)
+                // The vertex stage's output's location; its name is the vertex
+                // stage's, which Spirv2GLSL hands on by the location.
+                let v = try self.glInput(varyingNames[k], key: "varying \(k) of the fragment stage", varyings[k].1, location: k, line: fragmentLine)
+                return e.load(v, type: varyings[k].1)
             }
             var coord: Value?
             func fragCoord() throws -> Value {
@@ -335,5 +367,35 @@ extension ShaderCompiler {
             let result = e.emit(.opFunctionCall, type: fragment.returnType, [fragment.id] + args)
             self.storeFragment(result, color: color, depth: nil, e)
         }
+    }
+
+    /// The varyings' names, `v_<field>`. Every other name of the program is
+    /// the app's (an attribute of its vertex format, a uniform it sets, a
+    /// texture it binds), so a varying that would take one gets a number
+    /// instead: the field `color` beside an attribute `v_color` is
+    /// `v_color_2`. The fragment stage reads it by its location.
+    private func glVaryingNames(_ fields: [String], _ interface: GraphicsInterface, _ options: GLES2Options) -> [String] {
+        var taken = Swift.Set(options.names(for: program.target).map(\.name))
+        taken.insert("resolution")
+        for texture in interface.textures {
+            taken.insert(texture.name)
+            taken.insert(texture.name + "_size")
+        }
+        // Whatever else the stages take is declared under its parameter's name.
+        for stage in [interface.vertexEntryPoint, interface.fragmentEntryPoint] {
+            taken.formUnion(program.functions[stage]!.params.map(\.name))
+        }
+        var names: [String] = []
+        for field in fields {
+            var name = "v_" + field
+            var k = 2
+            while taken.contains(name) {
+                name = "v_\(field)_\(k)"
+                k += 1
+            }
+            taken.insert(name)
+            names.append(name)
+        }
+        return names
     }
 }

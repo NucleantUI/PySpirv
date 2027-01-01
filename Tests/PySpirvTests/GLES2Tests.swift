@@ -2,28 +2,49 @@ import Foundation
 import Testing
 @testable import PySpirv
 
+private let glslangTool = ["/usr/local/bin/glslangValidator", "/opt/homebrew/bin/glslangValidator"].first(where: FileManager.default.isExecutableFile(atPath:))
+
+/// What glslangValidator prints for `arguments`, and whether it accepted them.
+private func runGlslang(_ tool: String, _ arguments: [String]) throws -> (output: String, ok: Bool) {
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: tool)
+    p.arguments = arguments
+    let pipe = Pipe()
+    p.standardOutput = pipe
+    p.standardError = pipe
+    try p.run()
+    let output = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+    p.waitUntilExit()
+    return (output, p.terminationStatus == 0)
+}
+
 /// glslangValidator on both stages, which takes a shader without `#version`
-/// as GLSL ES 1.00; nil when the tool is not installed.
-private func glslang(_ shader: GLES2Shader) throws -> String? {
-    guard let tool = ["/usr/local/bin/glslangValidator", "/opt/homebrew/bin/glslangValidator"].first(where: FileManager.default.isExecutableFile(atPath:)) else {
-        return nil
-    }
+/// as GLSL ES 1.00; nil when the tool is not installed. `appendixA` holds
+/// them to the least GLSL ES 1.00 promises (its Appendix A), as a strict
+/// driver and WebGL 1 do: no loop but a counting `for`, no index but one of
+/// constants and loop indices.
+private func glslang(_ shader: GLES2Shader, appendixA: Bool = false) throws -> String? {
+    guard let tool = glslangTool else { return nil }
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent("pyspirv-gles2-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: dir) }
     let vertex = dir.appendingPathComponent("shader.vert"), fragment = dir.appendingPathComponent("shader.frag")
     try Data(shader.vertex.utf8).write(to: vertex)
     try Data(shader.fragment.utf8).write(to: fragment)
-    let p = Process()
-    p.executableURL = URL(fileURLWithPath: tool)
-    p.arguments = [vertex.path, fragment.path]
-    let pipe = Pipe()
-    p.standardOutput = pipe
-    p.standardError = pipe
-    try p.run()
-    p.waitUntilExit()
-    let output = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-    return p.terminationStatus == 0 ? "" : output
+    var arguments = [vertex.path, fragment.path]
+    if appendixA {
+        // Its default limits, with every one Appendix A leaves to the driver off.
+        let limits = try runGlslang(tool, ["-c"]).output.split(separator: "\n").map { line -> String in
+            let words = line.split(separator: " ")
+            let isOptional = words.count == 2 && (words[0].hasSuffix("Loops") || words[0].hasSuffix("Indexing"))
+            return isOptional ? "\(words[0]) 0" : String(line)
+        }
+        let config = dir.appendingPathComponent("limits.conf")
+        try Data(limits.joined(separator: "\n").utf8).write(to: config)
+        arguments.insert(config.path, at: 0)
+    }
+    let result = try runGlslang(tool, arguments)
+    return result.ok ? "" : result.output
 }
 
 /// Compiles for OpenGL ES 2 and checks both stages with glslang when it is there.
@@ -61,6 +82,7 @@ struct GLES2Tests {
         ("plan_example.py", .nucleant),
         ("compute/effect_ripple.py", .computeImage(.nucleantUI(samplesContent: true))),
         ("compute/effect_bloom.py", .computeImage(.nucleantUI(samplesContent: true, contentIsTopDown: true))),
+        ("module_style.py", .nucleant),
     ])
     func examples(_ example: (String, ShaderTarget)) throws {
         let source = try String(contentsOf: examplesDirectory.appendingPathComponent(example.0), encoding: .utf8)
@@ -81,7 +103,6 @@ struct GLES2Tests {
         ("builtins.py", 13, "isnan"),
         ("control_flow.py", 40, "no counter steps by a constant"),
         ("lambdas_and_types.py", 8, "unsigned"),
-        ("module_style.py", 20, "computed at run time"),
     ])
     func unsupportedExamples(_ example: (String, Int, String)) throws {
         let source = try String(contentsOf: examplesDirectory.appendingPathComponent(example.0), encoding: .utf8)
@@ -247,7 +268,7 @@ struct GLES2Tests {
         for (source, target, options, needle) in [
             (graphics, ShaderTarget.graphics(.nucleantUI(arguments: [])), GLES2Options(attributes: ["time": .float]), "attribute `time` clashes"),
             (graphics, .graphics(.nucleantUI(arguments: [])), GLES2Options(attributes: ["w": .floatArray]), "an attribute is a float"),
-            (graphics, .graphics(.nucleantUI(arguments: [])), GLES2Options(positionSize: 5), "`positionSize` is 2, 3 or 4"),
+            (graphics, .graphics(.nucleantUI(arguments: [])), GLES2Options(positionSize: 5), "`position-size` is 2, 3 or 4"),
             ("def main(uv: float2) -> float4:\n    return float4(uv, 0.0, 1.0)\n", compute, GLES2Options(attributes: ["w": .float]), "only a graphics target"),
             (graphics, .graphics(.nucleantUI(arguments: [])), GLES2Options(positionSize: 3), "is a `float3` input, not `float2`"),
         ] {
@@ -303,10 +324,12 @@ struct GLES2Tests {
     @Test("a name an option gives must be one GLSL lets a shader declare, and its own")
     func badNames() {
         for (options, needle) in [
-            (GLES2Options(uvVarying: "gl_TexCoord"), "`uvVarying` `gl_TexCoord`"),
-            (GLES2Options(contentSampler: "two words"), "`contentSampler` `two words`"),
-            (GLES2Options(colorUniform: "vec4"), "`colorUniform` `vec4`"),
-            (GLES2Options(uvVarying: "v", colorVarying: "v"), "both `v`"),
+            (GLES2Options(uvVarying: "gl_TexCoord"), "`uv-varying` `gl_TexCoord`"),
+            (GLES2Options(contentSampler: "two words"), "`content-sampler` `two words`"),
+            (GLES2Options(colorUniform: "vec4"), "`color-uniform` `vec4`"),
+            (GLES2Options(uvVarying: "v", colorVarying: "v"), "`color-varying` and `uv-varying` are both `v`"),
+            (GLES2Options(colorAttribute: "v_color"), "`color-varying` and `color-attribute` are both `v_color`"),
+            (GLES2Options(positionMatrices: ["m", "m"]), "`position-matrices` names `m` twice"),
         ] {
             do {
                 _ = try PySpirv.compileGLES2("def main(uv: float2) -> float4:\n    return float4(uv, 0.0, 1.0)\n", target: .nucleant, options: options)
@@ -317,6 +340,181 @@ struct GLES2Tests {
                 Issue.record("unexpected error \(error)")
             }
         }
+    }
+
+    /// A fragment target has both varyings and a color; a compute target no
+    /// color, a graphics target no varying of an option's name, and only a
+    /// target with `content` a content sampler.
+    @Test("a name is held against the others its target uses, and no others")
+    func namesOfOtherTargets() throws {
+        let quad = "def main(uv: float2) -> float4:\n    return float4(uv, 0.0, 1.0)\n"
+        let graphics = """
+            class V:
+                position: float4
+                tint: float4
+
+            def vertex(position: float2, color: float4) -> V:
+                return V(float4(position, 0.0, 1.0), color)
+
+            def fragment(tint: float4) -> float4:
+                return tint
+            """
+        // `colorVarying` is `v_color` by default, and a graphics target has none.
+        let shader = try PySpirv.compileGLES2(graphics, target: .nucleantUIGraphics, options: GLES2Options(colorAttribute: "v_color"))
+        #expect(try glslang(shader) ?? "" == "")
+        #expect(shader.vertex.contains("attribute vec4 v_color;"))
+        #expect(shader.vertex.contains("py_vertex(a_position, v_color)"))
+        _ = try PySpirv.compileGLES2(graphics, target: .nucleantUIGraphics, options: GLES2Options(texcoordAttribute: "v_uv", contentSampler: "v_color"))
+        // The color is the uniform or the attribute, never both.
+        _ = try PySpirv.compileGLES2(quad, target: .nucleant, options: GLES2Options(colorAttribute: "color", colorUniform: "color"))
+        // A compute target has no color.
+        _ = try PySpirv.compileGLES2(quad, target: .nucleantUI, options: GLES2Options(colorAttribute: "v_uv", colorVarying: "a_position"))
+        for (source, target, options, needle) in [
+            (quad, compute, GLES2Options(uvVarying: "u_content"), "`content-sampler` and `uv-varying` are both `u_content`"),
+            (graphics, ShaderTarget.nucleantUIGraphics, GLES2Options(attributes: ["a_color": .float4]), "`attributes` and `color-attribute` are both `a_color`"),
+            (graphics, .nucleantUIGraphics, GLES2Options(colorUniform: "m", positionMatrices: ["m"]), "`position-matrices` and `color-uniform` are both `m`"),
+        ] {
+            do {
+                _ = try PySpirv.compileGLES2(source, target: target, options: options)
+                Issue.record("expected an error containing \(needle)")
+            } catch let error as PySpirvError {
+                #expect(error.message.contains(needle), "got: \(error)")
+            } catch {
+                Issue.record("unexpected error \(error)")
+            }
+        }
+    }
+
+    /// The attribute's name is the app's (KivEnt pushes its colors as
+    /// `v_color`); the varying is the shader's own, and links by its location.
+    @Test("a varying gets a number when the program has its name already")
+    func varyingBesideItsName() throws {
+        let options = GLES2Options(positionMatrices: ["v_shade"])
+        let shader = try PySpirv.compileGLES2("""
+            class Corner:
+                position: float4
+                color: float4
+                shade: float
+                uv: float2
+
+            def vertex(pos: float2, v_color: float4, v_uv: Texture) -> Corner:
+                return Corner(float4(pos, 0.0, 1.0), color=v_color, shade=v_uv(pos).r, uv=pos)
+
+            def fragment(corner: Corner, v_color_2: float) -> float4:
+                return corner.color * corner.shade * v_color_2 + float4(corner.uv, 0.0, 0.0)
+            """, target: .graphics(.nucleantUI(arguments: [("v_color_2", .float)])), options: options)
+        #expect(try glslang(shader) ?? "" == "")
+        for line in ["attribute vec4 v_color;", "uniform sampler2D v_uv;", "uniform mat4 v_shade;",
+                     "varying vec4 v_color_3;", "varying float v_shade_2;", "varying vec2 v_uv_2;",
+                     "v_color_3 = t.color;", "v_shade_2 = t.shade;", "v_uv_2 = t.uv;"] {
+            #expect(shader.vertex.contains(line), "\(line)\n\(shader.vertex)")
+        }
+        for line in ["varying vec4 v_color_3;", "varying float v_shade_2;", "varying vec2 v_uv_2;", "uniform float v_color_2;"] {
+            #expect(shader.fragment.contains(line), "\(line)\n\(shader.fragment)")
+        }
+        // Nothing else is renamed: a varying no other name takes stays `v_<field>`.
+        let plain = try compileES("""
+            class V:
+                position: float4
+                color: float4
+
+            def vertex(position: float2, color: float4) -> V:
+                return V(float4(position, 0.0, 1.0), color)
+
+            def fragment(color: float4) -> float4:
+                return color
+            """, target: .nucleantUIGraphics)
+        #expect(plain.vertex.contains("varying vec4 v_color;"))
+        #expect(plain.fragment.contains("gl_FragColor = py_fragment(v_color);"))
+    }
+
+    @Test("two of the app's names that are the same say what each is")
+    func sameNameTwice() {
+        do {
+            _ = try PySpirv.compileGLES2("""
+                class V:
+                    position: float4
+
+                def vertex(pos: float4) -> V:
+                    return V(pos)
+
+                def fragment() -> float4:
+                    return float4(1.0)
+                """, target: .nucleantUIGraphics, options: GLES2Options(positionMatrices: ["pos"]))
+            Issue.record("expected an error")
+        } catch let error as PySpirvError {
+            #expect(error.message.contains("`pos` is both a vertex attribute (`float4`) and a uniform (`float4x4`)"), "got: \(error)")
+            #expect(error.line == 4)
+        } catch {
+            Issue.record("unexpected error \(error)")
+        }
+    }
+
+    /// Kivy sets `color` from the canvas's `Color` and `opacity` from the
+    /// widget; KivEnt's meshes have a color of their own beside them.
+    @Test("a graphics target's color is the color uniform, times the opacity uniform")
+    func graphicsColorUniform() throws {
+        let module = """
+            class V:
+                position: float4
+                tint: float4
+
+            def vertex(pos: float2, v_color: float4, color: float4) -> V:
+                return V(float4(pos, 0.0, 1.0), tint=v_color * color)
+
+            def fragment(tint: float4) -> float4:
+                return tint
+            """
+        let kivy = try PySpirv.compileGLES2(module, target: .nucleantUIGraphics, options: GLES2Options(colorUniform: "color", opacityUniform: "opacity"))
+        #expect(try glslang(kivy) ?? "" == "")
+        for line in ["attribute vec4 v_color;", "uniform vec4 color;", "uniform float opacity;",
+                     "py_vertex(pos, v_color, color * vec4(1.0, 1.0, 1.0, opacity))"] {
+            #expect(kivy.vertex.contains(line), "\(line)\n\(kivy.vertex)")
+        }
+        #expect(!kivy.vertex.contains("a_color"))
+        // Each by itself: another uniform's name, and the attribute's alpha.
+        let renamed = try PySpirv.compileGLES2(module, target: .nucleantUIGraphics, options: GLES2Options(colorUniform: "u_tint"))
+        #expect(renamed.vertex.contains("uniform vec4 u_tint;"))
+        #expect(renamed.vertex.contains("py_vertex(pos, v_color, u_tint)"))
+        let faded = try PySpirv.compileGLES2(module, target: .nucleantUIGraphics, options: GLES2Options(opacityUniform: "opacity"))
+        #expect(try glslang(faded) ?? "" == "")
+        #expect(faded.vertex.contains("attribute vec4 a_color;"))
+        #expect(faded.vertex.contains("py_vertex(pos, v_color, a_color * vec4(1.0, 1.0, 1.0, opacity))"))
+        // A stage that takes no `color` declares neither.
+        let none = try PySpirv.compileGLES2("""
+            class V:
+                position: float4
+
+            def vertex(pos: float2) -> V:
+                return V(float4(pos, 0.0, 1.0))
+
+            def fragment() -> float4:
+                return float4(1.0)
+            """, target: .nucleantUIGraphics, options: GLES2Options(colorUniform: "color", opacityUniform: "opacity"))
+        #expect(!none.vertex.contains("color") && !none.vertex.contains("opacity"))
+    }
+
+    @Test("a shader argument called position, texcoord or color is the argument, as in SPIR-V")
+    func argumentsNamedAsAttributes() throws {
+        let module = """
+            class V:
+                position: float4
+                tint: float4
+
+            def vertex(pos: float2, color: float4, opacity: float) -> V:
+                return V(float4(pos, 0.0, 1.0), tint=color * float4(1.0, 1.0, 1.0, opacity))
+
+            def fragment(tint: float4, color: float4, texcoord: float2) -> float4:
+                return tint * color + float4(texcoord, 0.0, 0.0)
+            """
+        let target = ShaderTarget.graphics(.nucleantUI(arguments: [("color", .float4), ("opacity", .float), ("texcoord", .float2)]))
+        _ = try PySpirv.compile(module, target: target)
+        let shader = try compileES(module, target: target)
+        #expect(shader.vertex.contains("uniform vec4 color;"))
+        #expect(shader.vertex.contains("py_vertex(pos, color, opacity)"))
+        #expect(!shader.vertex.contains("a_color"))
+        #expect(shader.fragment.contains("uniform vec4 color;"))
+        #expect(shader.fragment.contains("uniform vec2 texcoord;"))
     }
 
     @Test("a shader's own name that an option takes is renamed")
@@ -499,11 +697,94 @@ struct GLES2Tests {
         expectESError("def main(uv: float2) -> float4:\n    k = ~int(uv.x)\n    return float4(0.0)\n", "bitwise", line: 2)
         expectESError("def main(uv: float2) -> float4:\n    u = uint(3)\n    return float4(0.0)\n", "unsigned", line: 2)
         expectESError("def main(uv: float2, time: float) -> float4:\n    s = 0.0\n    for i in range(int(time)):\n        s += 1.0\n    return float4(s)\n", "constant bounds", line: 3)
-        expectESError("def main(uv: float2) -> float4:\n    xs = [1.0, 2.0]\n    k = int(uv.x)\n    return float4(xs[k])\n", "computed at run time", line: 4)
         expectESError("def main(uv: float2) -> float4:\n    for i in range(3):\n        i = 2\n    return float4(0.0)\n", "counter", line: 3)
         expectESError("def main(uv: float2) -> float4:\n    m = float2x3(1.0)\n    return float4(0.0)\n", "square", line: 2)
         expectESError("def main(uv: float2) -> float4:\n    return float4(float(isnan(uv.x)))\n", "isnan", line: 2)
         expectESError("pair = lambda x: [x, x]\n\ndef main(uv: float2) -> float4:\n    return float4(pair(uv.x)[0])\n", "functions cannot return arrays", line: 1)
+    }
+
+    /// GLSL ES 1.00 promises only indices made of constants and `for` loop
+    /// indices, so one computed at run time is such a loop over the elements.
+    @Test("an index computed at run time is a loop over the elements")
+    func runTimeIndex() throws {
+        let shader = try PySpirv.compileGLES2("""
+            WEIGHTS = [0.25, 0.5, 0.25]
+
+            class Lamp:
+                at: float2
+                power: float
+
+            def main(uv: float2, time: float) -> float4:
+                xs = [1.0, 2.0, 3.0, 4.0]
+                k = int(uv.x * 4.0)
+                a = xs[k]
+                xs[k] = a + 1.0
+                xs[k] += WEIGHTS[k % 3]
+                c = float3(uv, 0.5)
+                c[k % 3] = xs[(k + 1) % 4]
+                m = float3x3(1.0)
+                column = m[k % 3]
+                m[k % 3][(k + 1) % 3] = 2.0
+                lamps = [Lamp(float2(0.0), 1.0), Lamp(float2(1.0), 2.0)]
+                lamps[k % 2].power = time
+                lamps[k % 2].at[k % 2] = 0.25
+                lamp = lamps[(k + 1) % 2]
+                for n in range(4):
+                    xs[n] += xs[(n + k) % 4]
+                return float4(c[k % 3] + column.x + m[1][2], xs[0] + float4(uv, uv)[k], lamp.power, lamp.at.x)
+            """, target: .nucleant)
+        #expect(try glslang(shader, appendixA: true) ?? "" == "", "\(shader.fragment)")
+        for line in ["for (int i = 0; i < 4; i++) {", "if (i == t) {", "t_2 = xs[i];", "xs[i_2] = a + 1.0;",
+                     "m[i_8][i_9] = 2.0;", "lamps[i_11].power = time;", "lamps[i_12].at[i_13] = 0.25;"] {
+            #expect(shader.fragment.contains(line), "\(line)\n\(shader.fragment)")
+        }
+        // A constant and a loop's own index are written as they are.
+        let direct = try PySpirv.compileGLES2("""
+            def main(uv: float2) -> float4:
+                xs = [uv.x, uv.y, 0.5]
+                s = xs[2]
+                for i in range(2):
+                    s += xs[i] + xs[i + 1]
+                return float4(s)
+            """, target: .nucleant)
+        #expect(try glslang(direct, appendixA: true) ?? "" == "")
+        #expect(direct.fragment.contains("xs[i] + xs[i + 1]"))
+        #expect(!direct.fragment.contains("if (i"))
+    }
+
+    /// `QUAD[vertex_index % 6]`, as the standard library's `quad_corner` has
+    /// it, with the index the compiler tells a vertex stage to take instead.
+    @Test("a vertex stage finds its corner in a list by an index it takes as an attribute")
+    func cornerFromAnAttribute() throws {
+        let quad = """
+            from pyspirv import *
+
+            QUAD = [float2(-1.0, -1.0), float2(1.0, -1.0), float2(-1.0, 1.0),
+                    float2(-1.0, 1.0), float2(1.0, -1.0), float2(1.0, 1.0)]
+
+            def quad_corner(vertex_index: int) -> float2:
+                return QUAD[vertex_index % 6]
+            """
+        let module = """
+            from quad import quad_corner
+
+            class Corner:
+                position: float4
+                tint: float4
+
+            def vertex(corner: float, center: float2, size: float2, v_color: float4) -> Corner:
+                return Corner(float4(center + quad_corner(int(corner)) * size, 0.0, 1.0), tint=v_color)
+
+            def fragment(tint: float4) -> float4:
+                return tint
+            """
+        let shader = try PySpirv.compileGLES2(module, target: .nucleantUIGraphics, modules: ["quad": quad])
+        #expect(try glslang(shader, appendixA: true) ?? "" == "", "\(shader.vertex)")
+        #expect(shader.vertex.contains("attribute float corner;"))
+        #expect(shader.vertex.contains("for (int i = 0; i < 6; i++) {"))
+        // The same module is Vulkan's, where the host feeds the same attributes.
+        let spirv = try PySpirv.compile(module, target: .nucleantUIGraphics, modules: ["quad": quad])
+        #expect(spirv.vertexAttributes.map(\.name) == ["corner", "center", "size", "v_color"])
     }
 
     /// The for loop's own index counts; the variable steps beside it, so it
@@ -537,5 +818,26 @@ struct GLES2Tests {
             def main(uv: float2, step: Step) -> float4:
                 return float4(step.level)
             """, target: .nucleantUI, "storage buffer", line: 4)
+        // What a vertex stage reads of a list for each instance can be attributes.
+        expectESError("""
+            class Rect:
+                center: float2
+
+            class V:
+                position: float4
+
+            def vertex(instance_index: int, rects: list[Rect]) -> V:
+                return V(float4(rects[instance_index].center, 0.0, 1.0))
+
+            def fragment() -> float4:
+                return float4(1.0)
+            """, target: .nucleantUIGraphics, "OpenGL ES 2 does not have; `vertex` can take the fields it reads for each instance as vertex attributes", line: 7)
+        expectESError("""
+            class Step:
+                level: float
+
+            def main(uv: float2, steps: list[Step]) -> float4:
+                return float4(steps[0].level)
+            """, target: .nucleantUI, "which OpenGL ES 2 does not have", line: 4)
     }
 }

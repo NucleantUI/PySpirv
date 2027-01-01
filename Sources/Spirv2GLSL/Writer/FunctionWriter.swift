@@ -15,6 +15,17 @@
 //  end of its block could change what it reads. An OpPhi is a variable
 //  each edge into its block assigns.
 //
+//  GLSL ES 1.00's Appendix A promises an array, vector or matrix only indices
+//  made of constants and `for` loop indices. An index computed at run time is
+//  written as such a loop over the elements, which reads or writes the one
+//  whose place the index names:
+//
+//      for (int i = 0; i < 6; i++) {
+//          if (i == k) {
+//              t = corners[i];
+//          }
+//      }
+//
 
 import SpirvCore
 
@@ -57,6 +68,25 @@ struct Place {
     /// A block not yet indexed: its members are separate names.
     var members: (names: [String?], types: [SpirvType], writable: Bool, what: String)?
     var isSampler = false
+    /// The indices computed at run time that `code` is written with, each a
+    /// `for` loop's own index: the place is read and written inside them.
+    var picks: [Pick] = []
+}
+
+/// One index computed at run time, as the `for` loop that finds its element.
+struct Pick {
+    /// The loop's index, which the place's code is written with.
+    let index: String
+    /// The index asked for, as code that stays the same while the place is used.
+    let selector: String
+    /// How many elements the loop goes over.
+    let count: Int
+}
+
+/// An index as GLSL: written where it is used, or found by a loop.
+enum Index {
+    case direct(String)
+    case chosen(selector: String)
 }
 
 final class LoopContext {
@@ -551,18 +581,18 @@ final class FunctionWriter {
                 guard let k = module.intConstant(index) else { throw error("a struct member chosen at run time") }
                 p.code = p.code + "." + (try stage.memberName(sid, k))
                 p.type = try module.members(of: sid)[k]
-            case .vector(let c, _):
+            case .vector(let c, let n):
                 if let k = module.intConstant(index) {
                     p.code += "." + Self.component(k)
                 } else {
-                    p.code += "[\(try indexCode(index, uniform: uniform))]"
+                    p.code += "[\(try pick(index, of: n, in: &p, uniform: uniform))]"
                 }
                 p.type = c
-            case .matrix(let column, _):
-                p.code += "[\(try indexCode(index, uniform: uniform))]"
+            case .matrix(let column, let columns):
+                p.code += "[\(try pick(index, of: columns, in: &p, uniform: uniform))]"
                 p.type = column
-            case .array(let e, _):
-                p.code += "[\(try indexCode(index, uniform: uniform))]"
+            case .array(let e, let n):
+                p.code += "[\(try pick(index, of: n, in: &p, uniform: uniform))]"
                 p.type = e
             default:
                 throw error("cannot index into a \(p.type)")
@@ -571,16 +601,62 @@ final class FunctionWriter {
         places[o[1]] = p
     }
 
-    /// An index as code that stays the same while the place is used. Under
-    /// Appendix A, one computed at run time may index only a vertex stage's uniforms.
-    func indexCode(_ id: SpirvId, uniform: Bool = false) throws -> String {
-        if let k = module.intConstant(id) { return "\(k)" }
+    /// An index as code that stays the same while what it indexes is used.
+    /// Under Appendix A, one computed at run time indexes only a vertex
+    /// stage's uniforms; anything else it chooses from in a loop.
+    func index(_ id: SpirvId, uniform: Bool = false) throws -> Index {
+        if let k = module.intConstant(id) { return .direct("\(k)") }
         let e = try use(id)
-        if e.isConstantIndex && e.reads.isEmpty { return e.code }
+        if e.isConstantIndex && e.reads.isEmpty { return .direct(e.code) }
+        let selector = try stable(e).code
         if stage.options.loopsFollowAppendixA && !(uniform && stage.stage == .vertex) {
-            throw error("an index computed at run time has no OpenGL ES 2 form: GLSL ES 1.00 promises only indices made of constants and for loop indices (its Appendix A)")
+            return .chosen(selector: selector)
         }
-        return try stable(e).code
+        return .direct(selector)
+    }
+
+    /// The code that indexes one of `p`'s `count` elements: the index itself,
+    /// or the index of the loop `p` is then read and written in.
+    private func pick(_ id: SpirvId, of count: Int?, in p: inout Place, uniform: Bool) throws -> String {
+        switch try index(id, uniform: uniform) {
+        case .direct(let code):
+            return code
+        case .chosen(let selector):
+            guard let count else {
+                throw error("an index computed at run time into an array of a run-time length has no OpenGL ES 2 form")
+            }
+            let name = scope.unique("i")
+            p.picks.append(Pick(index: name, selector: selector, count: count))
+            return name
+        }
+    }
+
+    /// Writes what `body` writes inside one loop per pick, each around the
+    /// next, where the loops' indices are the ones asked for; `body` as it
+    /// is when there are none.
+    func choosing(_ picks: [Pick], _ body: () throws -> Void) rethrows {
+        for pick in picks {
+            line("for (int \(pick.index) = 0; \(pick.index) < \(pick.count); \(pick.index)++) {")
+            indent += 1
+            line("if (\(pick.index) == \(pick.selector)) {")
+            indent += 1
+        }
+        defer {
+            for _ in picks {
+                indent -= 1
+                line("}")
+                indent -= 1
+                line("}")
+            }
+        }
+        try body()
+    }
+
+    /// The value at `p` in a temporary, read inside the loops of its picks.
+    private func chosen(at p: Place, hint: SpirvId? = nil) throws -> String {
+        let n = try temporary(p.type, hint: hint)
+        try choosing(p.picks) { try writeAssignment(to: n, p.code, type: p.type) }
+        return n
     }
 
     static func component(_ k: Int) -> String { ["x", "y", "z", "w"][k] }
@@ -931,6 +1007,12 @@ final class FunctionWriter {
                 try define(o[1], Expr(code: index, type: t, isTrivial: true, isConstantIndex: true))
                 return
             }
+            if !p.picks.isEmpty {
+                // Read here, into a temporary nothing else writes.
+                guard (useCounts[o[1]] ?? 0) > 0 else { return }
+                values[o[1]] = Value(expr: Expr(code: try chosen(at: p, hint: o[1]), type: t, isTrivial: true), remaining: .max)
+                return
+            }
             try define(o[1], Expr(code: p.code, type: t, reads: p.root.map { [$0] } ?? [], isTrivial: true))
         case .opStore:
             // The copy of a parameter into the local that is the parameter.
@@ -939,7 +1021,7 @@ final class FunctionWriter {
             guard p.members == nil else { throw error("writing a whole block has no OpenGL ES 2 form") }
             let v = try use(o[1])
             if let root = p.root { try flush(reading: root) }
-            try writeAssignment(to: p.code, v.code, type: p.type)
+            try choosing(p.picks) { try writeAssignment(to: p.code, v.code, type: p.type) }
             if let root = p.root {
                 if p.code == places[root]?.code, let f = foldedValue(o[1]), p.type.isScalar, !p.type.isBool {
                     constantStores[root] = try literal(f)
@@ -949,8 +1031,9 @@ final class FunctionWriter {
             }
         case .opCopyMemory:
             let dst = try place(o[0]), src = try place(o[1])
+            let source = src.picks.isEmpty ? src.code : try chosen(at: src)
             if let root = dst.root { try flush(reading: root) }
-            try writeAssignment(to: dst.code, src.code, type: dst.type)
+            try choosing(dst.picks) { try writeAssignment(to: dst.code, source, type: dst.type) }
             if let root = dst.root { constantStores[root] = nil }
         case .opAccessChain, .opInBoundsAccessChain:
             try accessChain(i)
@@ -1006,6 +1089,9 @@ final class FunctionWriter {
             if case .pointer = paramType {
                 let p = try place(a)
                 if p.members != nil { throw error("passing a whole block has no OpenGL ES 2 form") }
+                if !p.picks.isEmpty {
+                    throw error("a function that writes to an element chosen by an index computed at run time has no OpenGL ES 2 form: GLSL ES 1.00 promises only indices made of constants and for loop indices (its Appendix A)")
+                }
                 args.append(p.code)
             } else {
                 args.append(try use(a).code)
