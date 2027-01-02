@@ -1,0 +1,60 @@
+# A small Kivy app to try lists in shaders: a `list[float3]`, a `list[Lamp]`
+# a function takes, and a `list[Rect]` the app fills. PySpirv's build backend
+# compiles them to OpenGL ES 2 whenever the app is built or installed.
+[project]
+name = "kivy-lists"
+version = "0.1.0"
+description = "PySpirv shaders that use lists, drawn by Kivy"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = ["kivy>=2.3.1"]
+
+[project.scripts]
+kivy-lists = "kivy_lists.app:main"
+
+[build-system]
+requires = ["pyspirv"]
+build-backend = "pyspirv_builder"
+
+# The same in .venv, so the editor sees the pyspirv stubs.
+[dependency-groups]
+dev = ["pyspirv"]
+
+# When uv builds the app again, which is when the shaders are compiled: by
+# default only when this file changes. With these, `uv sync` and `uv run`
+# also do it after a shader was edited or the compiler was built again.
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "src/**/*.py" },
+    { file = "../../src/pyspirv_builder/pyspirv.wasm" },
+]
+
+# This repository's PySpirv, with the compiler it was last built with:
+# `uv run scripts/build_wasm.py --only swift` at the repository root.
+[tool.uv.sources]
+pyspirv = { path = "../.." }
+
+# What fits every shader here to the program Kivy links it into.
+[tool.pyspirv.globals]
+target = "compute"               # one fragment per pixel of the widget
+format = "gles2"
+single-file = true               # both stages in one `.glsl`, what `Shader.source` loads
+uv-top-down = true
+position-attribute = "vPosition"
+texcoord-attribute = "vTexCoords0"
+position-matrices = ["projection_mat", "modelview_mat"]
+uv-varying = "tex_coord0"
+
+[tool.pyspirv.swatches]
+source = "src/kivy_lists/shaders/swatches.py"
+output = "src/kivy_lists/shaders/swatches.glsl"
+
+[tool.pyspirv.lamps]
+source = "src/kivy_lists/shaders/lamps.py"
+output = "src/kivy_lists/shaders/lamps.glsl"
+
+[tool.pyspirv.rects]
+source = "src/kivy_lists/shaders/rects.py"
+output = "src/kivy_lists/shaders/rects.glsl"
+target = "graphics"              # its own vertex stage, fed by the app's mesh
