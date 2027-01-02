@@ -42,6 +42,23 @@ vertex = (shaders / "glow.vert").read_text()
 fragment = (shaders / "glow.frag").read_text()
 ```
 
+### After a shader changed
+
+uv builds a project again, and so compiles its shaders, only when it takes
+the project to have changed: by default when `pyproject.toml` did. A shader
+edited since is not compiled by `uv sync` or `uv run`, and the app goes on
+loading the file of the last build. Name the shaders as
+[cache keys](https://docs.astral.sh/uv/reference/settings/#cache-keys), and
+both compile them again:
+
+```toml title="pyproject.toml"
+[tool.uv]
+cache-keys = [{ file = "pyproject.toml" }, { file = "src/**/*.py" }]
+```
+
+`uv sync --reinstall-package myapp` compiles them whatever changed, and
+`pip install -e .` always does.
+
 ## Configuration
 
 The shaders are listed in `[tool.pyspirv]` in `pyproject.toml`, or in a

@@ -636,6 +636,7 @@ final class ShaderCompiler {
     /// `len(a)` for the list input of `element`s: how many whole elements the
     /// buffer the host binds holds.
     func inputListCount(_ element: ShaderType, from e: FunctionEmitter, line: Int) throws -> Value {
+        if gles2 != nil { throw glListInputError(nil, of: element, line: line) }
         let count = e.emit(.opArrayLength, type: .uint, [inputBufferVariable(.inputList(element)), 0])
         return try e.convert(count, to: .int, line: line)
     }

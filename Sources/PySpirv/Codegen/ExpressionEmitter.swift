@@ -102,6 +102,9 @@ extension FunctionEmitter {
         if let local = lookupLocal(n.id) {
             return load(local.ptr, type: local.type)
         }
+        if n.id == instanceIndex {
+            throw PySpirvError("OpenGL ES 2 has no instance index: `\(n.id)` only chooses the instance's element of a list input here, `\(instanceElements.keys.sorted()[0])[\(n.id)]`", line: n.lineno)
+        }
         // A handle (an array argument, the list input) has no value; it is
         // passed on as its type, which binds the callee to it. A texture is
         // only sampled or passed on (`emitArgument`), never read.
@@ -767,6 +770,20 @@ extension FunctionEmitter {
         return swizzle(base, indices)
     }
 
+    /// OpenGL ES 2: `rects[instance_index]` in the vertex stage is the
+    /// element the entry point handed in, built from the vertex attributes of
+    /// its fields. No other element of a list input can be read there.
+    private func instanceElement(_ s: Subscript, _ element: ShaderType) throws -> Value {
+        var list: String?
+        if case .name(let n) = s.value { list = n.id }
+        guard let list, let value = instanceElements[list], case .name(let index) = s.slice,
+              index.id == instanceIndex, lookupLocal(index.id) == nil
+        else {
+            throw compiler.glListInputError(list, of: element, line: s.lineno)
+        }
+        return value
+    }
+
     private func emitSubscript(_ s: Subscript) throws -> Value {
         // Rooted in a variable: read through a pointer so dynamic indices work on arrays and matrices.
         if !isFloatArrayHandle(s.value), let p = try pointer(for: .subscriptExpr(s), line: s.lineno) {
@@ -781,6 +798,7 @@ extension FunctionEmitter {
             return try compiler.loadArgumentArrayElement(argument, element: element, index: index, from: self, line: s.lineno)
         }
         if case .inputList(let element) = base.type {
+            if compiler.gles2 != nil { return try instanceElement(s, element) }
             let index = try emitExpression(s.slice)
             guard index.type.isScalar, index.type.isInt else {
                 throw PySpirvError("list index must be an integer, got `\(index.type)`", line: s.lineno)

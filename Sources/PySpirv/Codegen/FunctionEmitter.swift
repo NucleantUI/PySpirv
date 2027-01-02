@@ -31,6 +31,11 @@ final class FunctionEmitter {
     private var locals: [String: LocalVariable] = [:]
     /// Names bound to compile-time resource handles (`FloatArray` arguments) rather than variables.
     private var handles: [String: ShaderType] = [:]
+    /// OpenGL ES 2's vertex stage: each list input's element for the instance
+    /// being drawn, which the entry point hands in (`ShaderCompiler+GLES2`).
+    private(set) var instanceElements: [String: Value] = [:]
+    /// And the parameter that chooses it there, which has no value of its own.
+    private(set) var instanceIndex: String?
     /// For a lambda, the names of the function it is written in, which it cannot read.
     private let outerNames: Swift.Set<String>
     /// Module variables this function declared `global`, so plain assignment writes them.
@@ -133,14 +138,28 @@ final class FunctionEmitter {
     private func beginFunction(_ params: [(name: String, type: ShaderType)]) -> [(SpirvId, ShaderType)] {
         var paramIds: [(SpirvId, ShaderType)] = []
         body.append(.init(.opLabel, [builder.allocate()]))
+        let instances = compiler.glFeedsInstances(functionName)
         for p in params {
             if case .floatArray = p.type {
                 handles[p.name] = p.type
                 continue
             }
             // The list input is read in place from its buffer, as an array argument is.
-            if case .inputList = p.type {
+            if case .inputList(let element) = p.type {
                 handles[p.name] = p.type
+                // OpenGL ES 2 has no buffer: the one element its vertex stage
+                // reads, the instance's, comes in as a value.
+                if instances {
+                    let pid = builder.allocate()
+                    builder.name(pid, p.name)
+                    paramIds.append((pid, element))
+                    instanceElements[p.name] = Value(id: pid, type: element)
+                }
+                continue
+            }
+            // Nor has it an instance index, which only names that element there.
+            if instances, compiler.glIsInstanceIndex(p.name) {
+                instanceIndex = p.name
                 continue
             }
             // A texture parameter names one of the module-level samplers;

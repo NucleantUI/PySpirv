@@ -1,0 +1,3 @@
+# Built by pyspirv_builder on `uv sync` / `uv build`
+src/kivy_lists/shaders/*.glsl
+uv.lock

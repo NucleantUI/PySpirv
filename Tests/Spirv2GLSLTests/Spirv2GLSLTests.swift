@@ -257,6 +257,68 @@ struct Spirv2GLSLTests {
         #expect(glsl.contains("precision highp float;"))
     }
 
+    /// A module of both stages in which the vertex stage's `gl_Position` is
+    /// variable 66, the number of `Length` in `GLSL.std.450`, which the
+    /// fragment stage calls.
+    private static func moduleWithPositionNumbered66() -> [UInt32] {
+        func op(_ code: UInt32, _ operands: [UInt32]) -> [UInt32] { [UInt32(operands.count + 1) << 16 | code] + operands }
+        func text(_ s: String) -> [UInt32] {
+            // A string's bytes, then at least one zero, four to a word.
+            let bytes: [UInt8] = Array(s.utf8)
+            var words = [UInt32](repeating: 0, count: bytes.count / 4 + 1)
+            for (k, byte) in bytes.enumerated() {
+                let shifted: UInt32 = UInt32(byte) << UInt32(8 * (k % 4))
+                words[k / 4] |= shifted
+            }
+            return words
+        }
+        let input: UInt32 = 1, output: UInt32 = 3
+        var words: [UInt32] = [0x0723_0203, 0x0001_0000, 0, 100, 0]
+        words += op(17, [1])                                       // OpCapability Shader
+        words += op(11, [1] + text("GLSL.std.450"))                // %1 = OpExtInstImport
+        words += op(14, [0, 1])                                    // OpMemoryModel Logical GLSL450
+        words += op(15, [0, 10] + text("main") + [66])             // OpEntryPoint Vertex %10
+        words += op(15, [4, 20] + text("main") + [30, 31])         // OpEntryPoint Fragment %20
+        words += op(16, [20, 8])                                   // OpExecutionMode %20 OriginLowerLeft
+        words += op(5, [30] + text("v_uv"))                        // OpName
+        words += op(71, [66, 11, 0])                               // OpDecorate %66 BuiltIn Position
+        words += op(71, [30, 30, 0])                               // OpDecorate %30 Location 0
+        words += op(71, [31, 30, 0])                               // OpDecorate %31 Location 0
+        words += op(19, [2])                                       // %2 = OpTypeVoid
+        words += op(33, [3, 2])                                    // %3 = OpTypeFunction %2
+        words += op(22, [4, 32])                                   // %4 = OpTypeFloat 32
+        words += op(23, [5, 4, 4])                                 // %5 = OpTypeVector %4 4
+        words += op(23, [6, 4, 2])                                 // %6 = OpTypeVector %4 2
+        words += op(32, [7, output, 5])                            // %7 = OpTypePointer Output %5
+        words += op(32, [8, input, 6])                             // %8 = OpTypePointer Input %6
+        words += op(43, [4, 9, 0x3F80_0000])                       // %9 = OpConstant %4 1.0
+        words += op(44, [5, 11, 9, 9, 9, 9])                       // %11 = OpConstantComposite %5
+        words += op(59, [7, 66, output])                           // %66 = OpVariable, gl_Position
+        words += op(59, [7, 31, output])                           // %31 = OpVariable, the color
+        words += op(59, [8, 30, input])                            // %30 = OpVariable, the varying
+        words += op(54, [2, 10, 0, 3]) + op(248, [12])             // the vertex stage's main
+        words += op(62, [66, 11])                                  // OpStore %66 %11
+        words += op(253, []) + op(56, [])
+        words += op(54, [2, 20, 0, 3]) + op(248, [21])             // the fragment stage's main
+        words += op(61, [6, 22, 30])                               // %22 = OpLoad %6 %30
+        words += op(12, [4, 23, 1, 66, 22])                        // %23 = OpExtInst %4 %1 Length %22
+        words += op(80, [5, 24, 23, 23, 23, 9])                    // %24 = OpCompositeConstruct %5
+        words += op(62, [31, 24])                                  // OpStore %31 %24
+        words += op(253, []) + op(56, [])
+        return words
+    }
+
+    @Test("a literal with the number of a variable is not a use of that variable")
+    func literalWithAVariablesNumber() throws {
+        let translator = try GLSLESTranslator(spirv: Self.moduleWithPositionNumbered66())
+        let fragment = try translator.translate(stage: .fragment).source
+        #expect(fragment.contains("length(v_uv)"), "\(fragment)")
+        #expect(!fragment.contains("gl_Position"), "\(fragment)")
+        if let complaints = try glslang(fragment, .fragment) { #expect(complaints.isEmpty, "glslang:\n\(complaints)\n\(fragment)") }
+        let vertex = try translator.translate(stage: .vertex).source
+        #expect(vertex.contains("gl_Position = vec4(1.0)"), "\(vertex)")
+    }
+
     @Test("a counting loop is an Appendix A for loop, its counter still right after it")
     func countingLoop() throws {
         let glsl = try fragment("""

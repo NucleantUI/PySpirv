@@ -24,6 +24,13 @@
 //  varying is the shader's own, and gets a number (`v_color_2`) when the
 //  program has one of the app's names already.
 //
+//  A list input is a storage buffer, which OpenGL ES 2 lacks. What a vertex
+//  stage reads of one for the instance it draws, `rects[instance_index]`, is
+//  what vertex attributes hold there: `main` builds that element from an
+//  attribute for each field of the class, named as the field, and hands it
+//  to `py_vertex` in the list's place. The app gives every vertex of an
+//  instance the same values, or one set an instance where it can.
+//
 
 import SpirvCore
 
@@ -34,6 +41,34 @@ extension ShaderCompiler {
         case .computeImage(let interface): try emitGLES2Compute(interface, options)
         case .graphics(let interface): try emitGLES2Graphics(interface, options)
         }
+    }
+
+    // MARK: List inputs
+
+    /// Whether `function` is the vertex stage of an OpenGL ES 2 module that
+    /// takes a list input: it is handed the instance's element of each, and
+    /// no instance index.
+    func glFeedsInstances(_ function: String) -> Bool {
+        guard gles2 != nil, case .graphics(let i) = program.target, function == i.vertexEntryPoint else { return false }
+        return program.functions[function]!.params.contains { $0.type.isInputList }
+    }
+
+    /// Whether the parameter `name` is the target's instance index.
+    func glIsInstanceIndex(_ name: String) -> Bool {
+        guard case .graphics(let i) = program.target, case .instanceIndex? = i.inputs[name] else { return false }
+        return true
+    }
+
+    /// Any other read of a list input than the instance's element in the
+    /// vertex stage. `list` is its name where it is read, when it has one.
+    func glListInputError(_ list: String?, of element: ShaderType, line: Int) -> PySpirvError {
+        var stage = "the vertex stage", index = "instance_index", name = list
+        if case .graphics(let i) = program.target {
+            stage = "`\(i.vertexEntryPoint)`"
+            index = i.inputs.first { if case .instanceIndex = $0.value { return true } else { return false } }?.key ?? index
+            name = name ?? program.functions[i.vertexEntryPoint]?.params.first { $0.type == .inputList(element) }?.name
+        }
+        return PySpirvError("OpenGL ES 2 has no storage buffer to read a `list[\(element)]` from: only \(stage) reads one, and only as `\(name ?? "list")[\(index)]`, the element of the instance it draws, which is then a vertex attribute for each field", line: line)
     }
 
     // MARK: Interface variables
@@ -240,8 +275,23 @@ extension ShaderCompiler {
                 return e.load(v, type: type)
             }
             var args: [SpirvId] = []
+            let instances = self.glFeedsInstances(interface.vertexEntryPoint)
+            // The fields of the list inputs, after every other attribute.
+            var fieldLocation = 3 + (interface.vertexAttributes.map(\.location).max() ?? -1) + 1
             for param in vertex.params {
                 if param.type.isTexture { continue }
+                if case .inputList(let element) = param.type, case .structure(_, let fields) = element {
+                    // The instance's element: a vertex attribute for each field.
+                    var parts: [SpirvId] = []
+                    for (field, type) in fields {
+                        parts.append(try attribute(field, type, location: fieldLocation).id)
+                        fieldLocation += 1
+                    }
+                    args.append(e.emit(.opCompositeConstruct, type: element, parts).id)
+                    continue
+                }
+                // Which `py_vertex` then has no parameter for.
+                if instances, self.glIsInstanceIndex(param.name) { continue }
                 if let named = interface.vertexAttributes.first(where: { $0.name == param.name }) {
                     // After the three the options name.
                     args.append(try attribute(named.name, named.type, location: 3 + named.location).id)
@@ -381,9 +431,13 @@ extension ShaderCompiler {
             taken.insert(texture.name)
             taken.insert(texture.name + "_size")
         }
-        // Whatever else the stages take is declared under its parameter's name.
+        // Whatever else the stages take is declared under its parameter's
+        // name, and a list input's element under its fields'.
         for stage in [interface.vertexEntryPoint, interface.fragmentEntryPoint] {
-            taken.formUnion(program.functions[stage]!.params.map(\.name))
+            for param in program.functions[stage]!.params {
+                taken.insert(param.name)
+                if case .inputList(.structure(_, let fields)) = param.type { taken.formUnion(fields.map(\.0)) }
+            }
         }
         var names: [String] = []
         for field in fields {

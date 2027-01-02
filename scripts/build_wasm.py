@@ -54,7 +54,12 @@ def _run(command: list[str], **kwargs) -> subprocess.CompletedProcess:
 
 
 def _toolchain_version(swift: str) -> str | None:
-    match = VERSION_RE.search(_run([swift, "--version"]).stdout or "")
+    """The swift.org release `swift` is. None for Xcode's toolchain, which has a
+    release's number (`swiftlang-6.3.3.1.3`) but not its wasm target."""
+    out = _run([swift, "--version"]).stdout or ""
+    if "swiftlang-" in out:
+        return None
+    match = VERSION_RE.search(out)
     return match.group(1) if match else None
 
 
@@ -93,7 +98,7 @@ def resolve_swift(swift: str) -> tuple[list[str], str]:
         if match and match.group(1) in installed:
             return ["swiftly", "run", f"+{match.group(1)}", swift], sdk
     raise BuildError(
-        f"Swift toolchain {toolchain} matches none of the installed wasm SDKs ({sdks}). "
+        f"Swift toolchain {toolchain or 'of Xcode'} matches none of the installed wasm SDKs ({sdks}). "
         "Install the matching toolchain (`swiftly install <version>`) or set PYSPIRV_WASM_SDK."
     )
 

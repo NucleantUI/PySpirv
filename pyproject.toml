@@ -31,5 +31,16 @@ docs = [
     "pyspirv-stdlib",
 ]
 
+[tool.uv]
+# A project with this one as a path dependency gets it built again when the
+# compiler or the backend changes. By default uv goes by this file alone, and
+# would go on compiling that project's shaders with the compiler of its last
+# build.
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "src/pyspirv_builder/pyspirv.wasm" },
+    { file = "src/**/*.py" },
+]
+
 [tool.uv.sources]
 mkdocs-pyspirv = { path = "mkdocs-pyspirv", editable = true }

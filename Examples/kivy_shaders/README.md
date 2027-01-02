@@ -22,7 +22,9 @@ uv build                  # the wheel carries the compiled .glsl files
 
 The `pyspirv` source points at this repository, whose `src/pyspirv_builder/`
 needs the compiler built first: `uv run scripts/build_wasm.py --only swift`
-at the repository root.
+at the repository root. `[tool.uv] cache-keys` in `pyproject.toml` has
+`uv sync` and `uv run` compile the shaders again after one was edited, or
+that compiler built again; uv would otherwise go by `pyproject.toml` alone.
 
 A shader that uses what OpenGL ES 2 lacks stops the build at its line:
 

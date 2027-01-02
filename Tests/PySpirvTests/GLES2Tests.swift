@@ -818,20 +818,6 @@ struct GLES2Tests {
             def main(uv: float2, step: Step) -> float4:
                 return float4(step.level)
             """, target: .nucleantUI, "storage buffer", line: 4)
-        // What a vertex stage reads of a list for each instance can be attributes.
-        expectESError("""
-            class Rect:
-                center: float2
-
-            class V:
-                position: float4
-
-            def vertex(instance_index: int, rects: list[Rect]) -> V:
-                return V(float4(rects[instance_index].center, 0.0, 1.0))
-
-            def fragment() -> float4:
-                return float4(1.0)
-            """, target: .nucleantUIGraphics, "OpenGL ES 2 does not have; `vertex` can take the fields it reads for each instance as vertex attributes", line: 7)
         expectESError("""
             class Step:
                 level: float
@@ -839,5 +825,115 @@ struct GLES2Tests {
             def main(uv: float2, steps: list[Step]) -> float4:
                 return float4(steps[0].level)
             """, target: .nucleantUI, "which OpenGL ES 2 does not have", line: 4)
+    }
+
+    // MARK: A list input in the vertex stage
+
+    /// The vertex stage of the tests below, around what it does with `rects`.
+    private static func rects(fields: String = "size: float2\n    tint: float4", parameters: String = "corner: float2, instance_index: int, rects: list[Rect]",
+                              _ body: String, fragment: String = "def fragment(color: float4) -> float4:\n    return color") -> String {
+        """
+        class Rect:
+            center: float2
+            \(fields)
+
+        class Corner:
+            position: float4
+            color: float4
+
+        def pick(rects: list[Rect], i: int) -> Rect:
+            return rects[i]
+
+        def vertex(\(parameters)) -> Corner:
+            \(body)
+
+        \(fragment)
+        """
+    }
+
+    /// A list input is a storage buffer. What the vertex stage reads of it
+    /// for the instance it draws is what vertex attributes hold in OpenGL ES 2.
+    @Test("a list input the vertex stage reads at instance_index is a vertex attribute for each field")
+    func listInputAtInstance() throws {
+        let source = Self.rects("""
+            rect = rects[instance_index]
+                return Corner(float4(rect.center + corner * rects[instance_index].size, 0.0, 1.0), color=rect.tint)
+            """)
+        let shader = try PySpirv.compileGLES2(source, target: .nucleantUIGraphics, options: GLES2Options(positionMatrices: ["projection_mat", "modelview_mat"]))
+        #expect(try glslang(shader, appendixA: true) ?? "" == "")
+        for line in ["attribute vec2 corner;", "attribute vec2 center;", "attribute vec2 size;", "attribute vec4 tint;",
+                     "Corner py_vertex(vec2 corner, Rect rects) {", "t = py_vertex(corner, Rect(center, size, tint));"] {
+            #expect(shader.vertex.contains(line), "\(line)\n\(shader.vertex)")
+        }
+        // No buffer, and no instance index: the app feeds the attributes.
+        #expect(!shader.vertex.contains("instance_index"), "\(shader.vertex)")
+        #expect(!shader.vertex.contains("uniform Rect"), "\(shader.vertex)")
+        // The same module is the storage buffer in SPIR-V.
+        let spirv = try PySpirv.compile(source, target: .nucleantUIGraphics)
+        #expect(spirv.classInputs.map(\.isList) == [true])
+        #expect(spirv.vertexAttributes.map(\.name) == ["corner"])
+    }
+
+    @Test("the fields keep their names beside the varyings, parameters and other lists")
+    func listInputNames() throws {
+        let shader = try PySpirv.compileGLES2("""
+            class Rect:
+                center: float2
+                v_color: float4
+
+            class Disc:
+                at: float2
+                radius: float
+
+            class Corner:
+                position: float4
+                color: float4
+
+            def vertex(center: float2, instance_index: int, rects: list[Rect], discs: list[Disc], more: list[Rect]) -> Corner:
+                spot = center + rects[instance_index].center + more[instance_index].center + discs[instance_index].at * discs[instance_index].radius
+                return Corner(float4(spot, 0.0, 1.0), color=rects[instance_index].v_color)
+
+            def fragment(color: float4) -> float4:
+                return color
+            """, target: .nucleantUIGraphics, options: GLES2Options(attributes: ["center": .float2]))
+        #expect(try glslang(shader, appendixA: true) ?? "" == "")
+        // One attribute of a name: the parameter `center` and the field are the same one.
+        #expect(shader.vertex.components(separatedBy: "attribute vec2 center;").count == 2, "\(shader.vertex)")
+        for line in ["attribute vec4 v_color;", "attribute vec2 at;", "attribute float radius;", "varying vec4 v_color_2;",
+                     "t = py_vertex(center, Rect(center, v_color), Disc(at, radius), Rect(center, v_color));"] {
+            #expect(shader.vertex.contains(line), "\(line)\n\(shader.vertex)")
+        }
+        #expect(shader.fragment.contains("gl_FragColor = py_fragment(v_color_2);"), "\(shader.fragment)")
+    }
+
+    @Test("every other use of a list input, and of instance_index, is an error at its line", arguments: [
+        ("rect = rects[instance_index + 1]\n    return Corner(float4(rect.center, 0.0, 1.0), color=rect.tint)", "only as `rects[instance_index]`", 14),
+        ("rect = rects[0]\n    return Corner(float4(rect.center, 0.0, 1.0), color=rect.tint)", "only as `rects[instance_index]`", 14),
+        ("rect = rects[instance_index]\n    return Corner(float4(rect.center, 0.0, 1.0), color=rect.tint * float(len(rects)))", "no storage buffer to read a `list[Rect]` from", 15),
+        // Handed to a function, which reads it where it is.
+        ("rect = pick(rects, 2)\n    return Corner(float4(rect.center, 0.0, 1.0), color=rect.tint)", "only `vertex` reads one", 11),
+        ("rect = rects[instance_index]\n    return Corner(float4(rect.center, 0.0, 1.0), color=rect.tint * float(instance_index))", "OpenGL ES 2 has no instance index: `instance_index` only chooses the instance's element of a list input here, `rects[instance_index]`", 15),
+        // Assigned, it is no longer the instance's.
+        ("instance_index = 2\n    rect = rects[instance_index]\n    return Corner(float4(rect.center, 0.0, 1.0), color=rect.tint)", "only as `rects[instance_index]`", 15),
+    ])
+    func listInputOtherUses(_ use: (String, String, Int)) {
+        expectESError(Self.rects(use.0), target: .nucleantUIGraphics, use.1, line: use.2)
+    }
+
+    @Test("a list input that cannot be vertex attributes says why")
+    func listInputRefused() {
+        let body = "rect = rects[instance_index]\n    return Corner(float4(rect.center, 0.0, 1.0), color=float4(1.0))"
+        expectESError(Self.rects(fields: "flags: uint", body), target: .nucleantUIGraphics,
+                      "the field `flags` of `Rect` is a `uint`: in OpenGL ES 2 each field of the list input `rects` is a vertex attribute", line: 12)
+        expectESError(Self.rects(fields: "turn: float2x2", body), target: .nucleantUIGraphics, "the field `turn` of `Rect` is a `float2x2`", line: 12)
+        expectESError(Self.rects(fields: "texture: float4", body), target: .nucleantUIGraphics,
+                      "the field `texture` of `Rect` is a vertex attribute in OpenGL ES 2, and not a name a GLSL ES 1.00 shader can declare", line: 12)
+        // The fragment stage has no instance to read.
+        expectESError(Self.rects(parameters: "corner: float2", "return Corner(float4(corner, 0.0, 1.0), color=float4(1.0))",
+                                 fragment: "def fragment(color: float4, rects: list[Rect]) -> float4:\n    return color * rects[0].tint"),
+                      target: .nucleantUIGraphics, "`vertex` can read the element of the instance it draws and pass on what `fragment` needs", line: 16)
+        // Without a list input, the instance index is what it was.
+        expectESError(Self.rects(parameters: "corner: float2, instance_index: int", "return Corner(float4(corner * float(instance_index), 0.0, 1.0), color=float4(1.0))"),
+                      target: .nucleantUIGraphics, "no instancing", line: 13)
     }
 }
