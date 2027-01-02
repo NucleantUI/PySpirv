@@ -22,6 +22,16 @@ build-backend = "pyspirv_builder"
 [dependency-groups]
 dev = ["pyspirv", "pyspirv-stdlib"]
 
+# When uv builds the app again, which is when the shaders are compiled: by
+# default only when this file changes. With these, `uv sync` and `uv run`
+# also do it after a shader was edited or the compiler was built again.
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "src/**/*.py" },
+    { file = "../../src/pyspirv_builder/pyspirv.wasm" },
+]
+
 [tool.uv.sources]
 # This repository's PySpirv, which carries the backend and its compiler. Not
 # editable: an editable `pyspirv` would hide `pyspirv/stdlib/`, which the
