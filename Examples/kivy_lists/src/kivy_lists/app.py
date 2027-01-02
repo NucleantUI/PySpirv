@@ -15,6 +15,7 @@ from importlib.resources import files
 from typing import get_args, get_type_hints
 
 from kivy.app import App
+from kivy.base import EventLoop
 from kivy.clock import Clock
 from kivy.graphics import Mesh, RenderContext
 from kivy.metrics import dp
@@ -71,6 +72,9 @@ class ListView(Widget):
     CORNERS = ((0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0))
 
     def __init__(self, shader: str, element: type, **kwargs):
+        # The shader and the mesh below need the window's OpenGL context.
+        # `Widget.__init__` makes the window, but that comes after them.
+        EventLoop.ensure_window()
         self.canvas = RenderContext(use_parent_projection=True, use_parent_modelview=True)
         # Kept here: a Kivy mesh reads its attributes' names from the format
         # it was given without holding on to them.
