@@ -182,11 +182,13 @@ final class StageWriter {
     /// The module variables the reached functions use, in module order, and
     /// the members of the uniform blocks they read.
     private func scanGlobals() -> [SpirvId] {
-        var used = Set(entry.interface)
+        // Only what the stage's own functions touch: an entry point's
+        // interface list names variables of both stages in SPIR-V 1.4+.
+        var touched = Set<SpirvId>()
         for id in functionOrder {
             for block in module.functions[id]!.blocks {
                 for i in block.body {
-                    for w in i.operands where module.globals[w] != nil { used.insert(w) }
+                    for w in Self.pointers(in: i) where module.globals[w] != nil { touched.insert(w) }
                     if i.op == .opAccessChain || i.op == .opInBoundsAccessChain, i.operands.count > 3,
                        module.globals[i.operands[2]] != nil, let k = module.intConstant(i.operands[3]) {
                         usedMembers[i.operands[2], default: []].insert(k)
@@ -194,15 +196,23 @@ final class StageWriter {
                 }
             }
         }
-        // Only what the stage's own functions touch: an entry point's
-        // interface list names variables of both stages in SPIR-V 1.4+.
-        var touched = Set<SpirvId>()
-        for id in functionOrder {
-            for block in module.functions[id]!.blocks {
-                for i in block.body { for w in i.operands where used.contains(w) { touched.insert(w) } }
-            }
-        }
         return module.globalOrder.filter { touched.contains($0) }
+    }
+
+    /// The operands of `i` that are pointers, which is where an instruction
+    /// names a module variable: what it loads, stores to, copies, indexes or
+    /// hands to a function. Its other operands are values and literals, and
+    /// a literal (a member's number, an extended instruction's) can be the
+    /// number of a variable, one of the other stage's too.
+    private static func pointers(in i: Located) -> ArraySlice<SpirvId> {
+        let o = i.operands
+        switch i.op {
+        case .opLoad, .opAccessChain, .opInBoundsAccessChain: return o.dropFirst(2).prefix(1)
+        case .opStore: return o.prefix(1)
+        case .opCopyMemory: return o.prefix(2)
+        case .opFunctionCall: return o.dropFirst(3)
+        default: return []
+        }
     }
 
     // MARK: Interface
