@@ -239,6 +239,11 @@ public indirect enum ShaderType: Hashable, Sendable, CustomStringConvertible {
         return false
     }
 
+    var isInputList: Bool {
+        if case .inputList = self { return true }
+        return false
+    }
+
     var isCallable: Bool {
         if case .callable = self { return true }
         return false

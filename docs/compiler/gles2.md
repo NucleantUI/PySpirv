@@ -55,9 +55,11 @@ void main(void) {
   [SPIR-V](../targets/graphics.md#vertex-attributes), if it is a float or a
   vector of them; `attributes`, when set, says which there are. `color` is
   the `color-uniform` instead when that is set, its alpha times the
-  `opacity-uniform`, as in the generated vertex stage. `vertex_index` and
-  `instance_index` have no OpenGL ES 2 counterpart. A vertex stage that takes
-  no attribute computes the same position for every vertex.
+  `opacity-uniform`, as in the generated vertex stage. A list input read at
+  `instance_index` is an attribute for each field of its class
+  ([below](#one-shader-for-vulkan-and-opengl-es-2)). `vertex_index` and
+  `instance_index` have no other OpenGL ES 2 counterpart. A vertex stage that
+  takes no attribute computes the same position for every vertex.
 - **The app sets the uniforms.** `resolution` is the quad's size in pixels.
   `mouse` and `mouse_click` are y-up in it.
 - **Shader arguments** (`arguments = ["gain:float"]`, `--arg gain:float`)
@@ -198,12 +200,12 @@ rules these out. Each one is an error at its line:
 | `transpose`, `determinant`, `inverse` | no matrix functions |
 | `isnan`, `isinf`, `modf`, `frexp`, `ldexp`, packing, bit functions | not in GLSL ES 1.00 |
 | fine and coarse derivatives | only `dFdx`, `dFdy`, `fwidth` |
-| array arguments (`FloatArray`), class and list inputs | uniforms have a fixed size, and there are no storage buffers; what a vertex stage reads for each instance can be [vertex attributes](#one-shader-for-vulkan-and-opengl-es-2) |
+| array arguments (`FloatArray`), class and list inputs | uniforms have a fixed size, and there are no storage buffers; only the element of a list input that the vertex stage reads for the instance it draws has a form, [vertex attributes](#one-shader-for-vulkan-and-opengl-es-2) |
 | a texture's level or gradients, `a(p, lod)`, `a(p, dx, dy)` | the GPU picks the level itself, so `a(p)` reads the mipmaps there |
 | [writing the depth](../targets/graphics.md#writing-the-depth) of a fragment | no `gl_FragDepth` |
 | a vertex attribute and a texture of one name | one program has one of each name |
 | `int` and `uint` vertex attributes | attributes are floats |
-| `vertex_index`, `instance_index` | no `gl_VertexID`, no instancing: take vertex attributes, `position`, `texcoord`, `color` or [any of your own](#one-shader-for-vulkan-and-opengl-es-2) |
+| `vertex_index`, `instance_index` | no `gl_VertexID`, no instancing: take vertex attributes, `position`, `texcoord`, `color` or any of your own; `instance_index` only [chooses a list input's element](#one-shader-for-vulkan-and-opengl-es-2) |
 | integer or bool varyings | only floats are interpolated |
 | a function returning a list, a class or tuple holding one | arrays cannot be returned, nor structs holding them assigned |
 
@@ -235,32 +237,59 @@ glow.py:2: error: a bitwise operation has no OpenGL ES 2 form
 
 ### One shader for Vulkan and OpenGL ES 2
 
-A vertex stage that draws many of one shape usually reads each instance from
-a list input, and its corner from `vertex_index`:
+A vertex stage that draws many of one shape reads each instance from a
+[list input](../targets/compute.md#a-list-of-a-class-as-input):
 
 ```py
-def vertex(vertex_index: int, instance_index: int, rects: list[Rect]) -> Corner:
+class Rect:
+    center: float2
+    size: float2
+    tint: float4
+
+def vertex(corner: float2, instance_index: int, rects: list[Rect]) -> Corner:
     rect = rects[instance_index]
-    return Corner(float4(rect.center + quad_corner(vertex_index) * rect.size, 0.0, 1.0), color=rect.tint)
+    return Corner(float4(rect.center + corner * rect.size, 0.0, 1.0), color=rect.tint)
 ```
 
-OpenGL ES 2 has none of the three. What all of them stand for, it has:
-[vertex attributes](../targets/graphics.md#vertex-attributes). The same
-stage with the corner and each field as a parameter compiles to both
-formats:
+In SPIR-V `rects` is a storage buffer. OpenGL ES 2 has none, and no instance
+index, but it has what the two stand for here:
+[vertex attributes](../targets/graphics.md#vertex-attributes). There
+`rects[instance_index]` is the `Rect` of the instance being drawn, read from
+an attribute for each field, which has the field's name:
 
-```py
-def vertex(corner: float2, center: float2, size: float2, tint: float4) -> Corner:
-    return Corner(float4(center + corner * size, 0.0, 1.0), color=tint)
+```glsl
+attribute vec2 corner;
+attribute vec2 center;
+attribute vec2 size;
+attribute vec4 tint;
+
+Corner py_vertex(vec2 corner, Rect rects) { ... }
+
+void main() {
+    Corner t;
+    t = py_vertex(corner, Rect(center, size, tint));
+    ...
+}
 ```
 
-How often an attribute changes is the app's to say, not the shader's. In
-Vulkan `corner` comes from a vertex buffer of one quad and the others from
-one read once an instance (`VK_VERTEX_INPUT_RATE_INSTANCE`). In OpenGL ES 2
-the app repeats them for every corner, or feeds them once an instance where
-the device has `ANGLE_instanced_arrays` or `EXT_instanced_arrays`.
+The app gives every vertex of an instance the same `center`, `size` and
+`tint`, as a Kivy `Mesh` with those in its `fmt` does, or feeds them once an
+instance where the device has `ANGLE_instanced_arrays` or
+`EXT_instanced_arrays`.
+[Examples/kivy_lists](https://github.com/NucleantUI/PySpirv/tree/main/Examples/kivy_lists)
+draws its rectangles this way.
 
-A corner that is one number, the vertex's index, works too:
+That element is all OpenGL ES 2 can read of a list input:
+
+- Only the vertex stage takes one, and reads it only as
+  `rects[instance_index]`. Another index, `len(rects)`, the list handed to a
+  function, and `instance_index` anywhere else are errors at their lines.
+  What the fragment stage needs of the instance, the vertex stage passes on.
+- Each field is a float or a vector of them, under a name an attribute can
+  have. A field and a parameter of one name are one attribute.
+
+`vertex_index` has no counterpart, so the corner is an attribute in both
+formats, as `corner` above: the corner itself, or its number for
 `quad_corner(int(corner))` with `corner: float`, since the
 [quad helpers](../stdlib/vertex.md) index a list by it and an index computed
 at run time is written out.

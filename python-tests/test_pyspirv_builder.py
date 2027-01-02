@@ -286,6 +286,58 @@ def test_a_kivy_mesh_keeps_its_names(tmp_path, monkeypatch):
     assert "for (int i = 0; i < 4; i++) {" in vertex
 
 
+RECTS = """\
+from pyspirv import *
+
+
+class Rect:
+    center: float2
+    size: float2
+    tint: float4
+
+
+class Corner:
+    position: float4
+    color: float4
+
+
+def vertex(corner: float2, instance_index: int, rects: list[Rect]) -> Corner:
+    rect = rects[instance_index]
+    return Corner(float4(rect.center + corner * rect.size, 0.0, 1.0), color=rect.tint)
+
+
+def fragment(color: float4) -> float4:
+    return color
+"""
+
+RECTS_SHADERS = """\
+[tool.pyspirv.rects]
+source = "src/glow_app/shaders/rects.py"
+output = "src/glow_app/shaders/rects.glsl"
+target = "graphics"
+format = "gles2"
+single-file = true
+position-matrices = ["projection_mat", "modelview_mat"]
+"""
+
+
+def test_a_list_input_is_the_mesh_attributes(tmp_path, monkeypatch):
+    """Issue #16: the `Rect` a vertex stage reads for the instance it draws is a vertex attribute for each field."""
+    root = make_project(tmp_path / "p", RECTS_SHADERS, {"src/glow_app/shaders/rects.py": RECTS})
+    monkeypatch.chdir(root)
+    with zipfile.ZipFile(tmp_path / backend.build_wheel(str(tmp_path))) as wheel:
+        vertex, _fragment = wheel.read("glow_app/shaders/rects.glsl").decode().split("---FRAGMENT SHADER---")
+    for declaration in ("attribute vec2 corner;", "attribute vec2 center;", "attribute vec2 size;", "attribute vec4 tint;"):
+        assert declaration in vertex
+    assert "py_vertex(corner, Rect(center, size, tint))" in vertex
+    assert "instance_index" not in vertex
+    # Any other element is nothing OpenGL ES 2 can read.
+    other = RECTS.replace("rects[instance_index]", "rects[instance_index + 1]")
+    (root / "src/glow_app/shaders/rects.py").write_text(other)
+    with pytest.raises(backend.ShaderBuildError, match=r"rects\.py:16: error: OpenGL ES 2 has no storage buffer"):
+        backend.build_wheel(str(tmp_path))
+
+
 def test_pyspirv_toml_is_read_like_the_swiftpm_plugins_read_it(tmp_path, monkeypatch):
     root = make_project(tmp_path / "p", "")
     (root / "pyspirv.toml").write_text(
