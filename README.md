@@ -289,10 +289,10 @@ point, so `uv add pyspirv-noise` is all a shader project needs. See
   app icons are liquid glass, each its own `.shader` effect.
 - [Examples/kivy_shaders/](Examples/kivy_shaders/) — a Kivy app whose shaders
   are PySpirv modules, compiled to OpenGL ES 2 by the Python build backend.
-- [Examples/kivy_lists/](Examples/kivy_lists/) — a smaller one that hands a
-  list to its shader: the Kivy code makes and changes a list of `Rect`s, the
-  shader takes it as `rects: list[Rect]`, and OpenGL ES 2 reads it from
-  vertex attributes.
+- [Examples/kivy_lists/](Examples/kivy_lists/) — a smaller one that hands
+  lists to its shaders: the Kivy code makes and changes a palette, lamps and
+  a grid of rectangles, each shader takes its list as `rects: list[Rect]`,
+  and OpenGL ES 2 reads it from vertex attributes.
 
 ## Editor
 

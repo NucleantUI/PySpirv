@@ -1,9 +1,15 @@
 # Kivy lists
 
-A Kivy app that hands a list to a PySpirv shader. The shader takes
-`rects: list[Rect]`. The Kivy code makes that list and changes it.
+A Kivy app that hands lists to PySpirv shaders. Each shader takes one list.
+The Kivy code makes the lists and changes them, every frame.
 
-The shader, `src/kivy_lists/shaders/rects.py`:
+| shader | the list it takes | what the Kivy code does with it |
+|---|---|---|
+| `shaders/swatches.py` | `swatches: list[Swatch]`, a palette | lights one swatch at a time, by that element's `level` |
+| `shaders/lamps.py` | `lamps: list[Lamp]`, each a glow the fragment stage draws | moves one lamp at a time around its place |
+| `shaders/rects.py` | `rects: list[Rect]`, a grid of rectangles | resizes each in its turn, and appends one where the grid is touched |
+
+A shader, `src/kivy_lists/shaders/rects.py`:
 
 ```py
 class Rect:
@@ -20,26 +26,27 @@ def vertex(corner: float2, instance_index: int, rects: list[Rect]) -> Corner:
 The Kivy code, `src/kivy_lists/app.py`:
 
 ```py
-view = RectsView(rects=[
-    Rect(position=(40, 60), size=(70, 70), color=(1.0, 0.25, 0.25, 1.0)),
-    ...
-])
-view.rects.append(Rect(...))        # a touch adds one
-```
+@dataclass
+class Rect:                         # the fields of the shader's class
+    position: tuple[float, float]
+    size: tuple[float, float]
+    color: tuple[float, float, float, float]
 
-`Rect` there is a dataclass with the fields of the shader's class.
+view = ListView("rects.glsl", Rect)
+view.items = [Rect(position=(40, 60), size=(70, 70), color=(1.0, 0.25, 0.25, 1.0)), ...]
+```
 
 ```sh
 cd Examples/kivy_lists
-uv sync                   # compiles shaders/rects.glsl beside rects.py
-uv run kivy-lists         # touch or drag in the window to add to the list
+uv sync                   # compiles shaders/*.glsl beside the .py files
+uv run kivy-lists         # touch or drag in the grid to add to its list
 ```
 
-`pyspirv_builder`, PySpirv's build backend, compiles the shader to OpenGL
+`pyspirv_builder`, PySpirv's build backend, compiles the shaders to OpenGL
 ES 2 (GLSL ES 1.00, what Kivy draws with) whenever the app is built. The
 `pyspirv` it builds with is this repository's.
 
-## How the list gets to the shader
+## How a list gets to its shader
 
 OpenGL ES 2 has no buffer to put a list in. There `rects[instance_index]` is
 the `Rect` of the rectangle being drawn, read from a vertex attribute for
@@ -52,12 +59,20 @@ attribute vec2 size;
 attribute vec4 color;
 ```
 
-`RectsView.on_rects` writes the list into a `Mesh` with those four in its
-format: every corner of a rectangle carries its `corner` and the fields of
-its `Rect`. Kivy calls it whenever `rects` is set or changed in place.
+`ListView` is the Kivy side of that, for any of the three lists:
 
-The same `rects.py` compiles to SPIR-V, where the list is a storage buffer
-and the draw is instanced.
+- `vertex_format(Rect)` is the format of its `Mesh`: the shader's `corner`,
+  then an attribute for each field of the dataclass, under the field's name.
+- `ListView.on_items` writes the list into that mesh. Every corner of a
+  rectangle carries its `corner` and the fields of its element. Kivy calls
+  it whenever `items` is set to another list or changed in place.
+
+What the fragment stage needs of an element, the vertex stage passes on:
+`lamps.py` hands its fragment stage the lamp's `tint` and where in the glow
+the pixel is.
+
+The same shaders compile to SPIR-V, where each list is a storage buffer and
+the draw is instanced.
 
 ## What OpenGL ES 2 cannot read of such a list
 
@@ -65,17 +80,19 @@ and the draw is instanced.
   Another index, `len(rects)` and the list handed to a function stop the
   build at their lines.
 - A list that a fragment stage takes, or the `main` of a fragment or compute
-  target, stops the build: there is no attribute to read it from.
+  target, stops the build: there is no attribute to read it from. That is
+  why each lamp is a rectangle of its own here, and not a loop over the
+  lamps for every pixel.
 - Each field is a float or a vector of them.
 
 ## Compiled again when something changed
 
-uv builds a project again, which is when its shader is compiled, only when
-its `pyproject.toml` changed. `[tool.uv] cache-keys` in this one adds the
-shader and the compiler, so `uv sync` and `uv run` compile again after
+uv builds a project again, which is when its shaders are compiled, only
+when its `pyproject.toml` changed. `[tool.uv] cache-keys` in this one adds
+the shaders and the compiler, so `uv sync` and `uv run` compile again after
 
-- the shader was edited, and
+- a shader was edited, and
 - the compiler was built again: `uv run scripts/build_wasm.py --only swift`
   at the repository root, after a change to PySpirv itself.
 
-`uv sync --reinstall-package kivy-lists` compiles it whatever changed.
+`uv sync --reinstall-package kivy-lists` compiles them whatever changed.

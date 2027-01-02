@@ -1,1 +1,1 @@
-"""A list that Kivy code hands to a PySpirv shader compiled for OpenGL ES 2."""
+"""Lists that Kivy code hands to PySpirv shaders compiled for OpenGL ES 2."""
