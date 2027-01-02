@@ -21,6 +21,10 @@ instance, and each turns in 3D with `rotate`, seen through `look_at` and
 `perspective`. The fragment stage draws a rounded box with the
 [sdf](shapes.md) module.
 
+OpenGL ES 2 has no `vertex_index`. There the index is a vertex attribute the
+app fills, `quad_corner(int(corner))` with `corner: float`: see
+[one shader for Vulkan and OpenGL ES 2](../compiler/gles2.md#one-shader-for-vulkan-and-opengl-es-2).
+
 ```pyspirv vertices="6" instances="64" height="340"
 from pyspirv import *
 from pyspirv.stdlib.vertex.quad import quad_corner, grid_position

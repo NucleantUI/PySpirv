@@ -34,7 +34,9 @@ import Spirv2GLSL
 /// `position` (a `float2` by default, see `positionSize`), `texcoord: float2`
 /// and `color: float4` read `positionAttribute`, `texcoordAttribute` and
 /// `colorAttribute`, each of `attributes` the attribute of its own name, and
-/// the position it returns goes through `positionMatrices` too.
+/// the position it returns goes through `positionMatrices` too. Its `color`
+/// is `colorUniform` instead, times `opacityUniform` as alpha, as the
+/// generated vertex stage's is.
 public struct GLES2Options: Sendable, Hashable {
     /// The position each vertex comes with.
     public var positionAttribute: String
@@ -54,12 +56,13 @@ public struct GLES2Options: Sendable, Hashable {
     /// passes on `(x, 1 - y)` and `uv` (and `frag_coord`, `pixel` from it) is
     /// y-up. A graphics target's `texcoord` is the attribute as it is.
     public var uvIsTopDown: Bool
-    /// The `vec4` color each vertex comes with, passed on as `colorVarying`;
-    /// not used when `colorUniform` is set.
+    /// The `vec4` color each vertex comes with, passed on as `colorVarying`,
+    /// and a graphics target's `color`; not used when `colorUniform` is set.
     public var colorAttribute: String
-    /// A `vec4` uniform the color is instead.
+    /// A `vec4` uniform the color is instead: the generated vertex stage's,
+    /// and a graphics target's `color`.
     public var colorUniform: String?
-    /// A `float` uniform the color's alpha is multiplied by.
+    /// A `float` uniform that color's alpha is multiplied by.
     public var opacityUniform: String?
     /// `mat4` uniforms the position is multiplied by, left to right:
     /// `["p", "m"]` is `gl_Position = p * m * vec4(position.xy, 0.0, 1.0)`.
@@ -100,25 +103,52 @@ public struct GLES2Options: Sendable, Hashable {
         self.contentSampler = contentSampler
     }
 
-    /// Every name the options give, by the option's name.
+    /// Every name the options give, by the option's key, as a `pyspirv.toml`
+    /// and `pyspirvc` have it.
     var names: [(option: String, name: String)] {
         var all = [
-            ("positionAttribute", positionAttribute), ("texcoordAttribute", texcoordAttribute),
-            ("colorAttribute", colorAttribute), ("uvVarying", uvVarying),
-            ("colorVarying", colorVarying), ("contentSampler", contentSampler),
+            ("position-attribute", positionAttribute), ("texcoord-attribute", texcoordAttribute),
+            ("color-attribute", colorAttribute), ("uv-varying", uvVarying),
+            ("color-varying", colorVarying), ("content-sampler", contentSampler),
         ]
-        if let colorUniform { all.append(("colorUniform", colorUniform)) }
-        if let opacityUniform { all.append(("opacityUniform", opacityUniform)) }
-        for matrix in positionMatrices { all.append(("positionMatrices", matrix)) }
+        if let colorUniform { all.append(("color-uniform", colorUniform)) }
+        if let opacityUniform { all.append(("opacity-uniform", opacityUniform)) }
+        for matrix in positionMatrices { all.append(("position-matrices", matrix)) }
         for name in attributes.keys.sorted() { all.append(("attributes", name)) }
         return all
     }
 
+    /// The names `target`'s stages can declare, which are the ones that can
+    /// clash. The others stay what they are, a default or what another
+    /// section of the file needs, and are held against nothing:
+    ///
+    ///     fragment   the quad's attributes and matrices, the color, both varyings
+    ///     compute    the quad's attributes and matrices, `uvVarying`
+    ///     graphics   the attributes and matrices, the color
+    ///
+    /// and the content sampler where the target has a content image. The
+    /// color is `colorUniform` when that is set and `colorAttribute`
+    /// otherwise, never both.
+    func names(for target: ShaderTarget) -> [(option: String, name: String)] {
+        var used: Swift.Set<String> = ["position-attribute", "texcoord-attribute", "position-matrices"]
+        let color = [colorUniform == nil ? "color-attribute" : "color-uniform", "opacity-uniform"]
+        switch target {
+        case .fragment:
+            used.formUnion(color + ["uv-varying", "color-varying"])
+        case .computeImage:
+            used.insert("uv-varying")
+        case .graphics:
+            used.formUnion(color + ["attributes"])
+        }
+        if target.contentBinding != nil { used.insert("content-sampler") }
+        return names.filter { used.contains($0.option) }
+    }
+
     /// Each name is a GLSL identifier GLSL does not keep for itself, and no
-    /// two options share one.
-    func validate() throws {
+    /// two that `target` uses are the same.
+    func validate(for target: ShaderTarget) throws {
         guard (2...4).contains(positionSize) else {
-            throw PySpirvError("`positionSize` is 2, 3 or 4, not \(positionSize)")
+            throw PySpirvError("`position-size` is 2, 3 or 4, not \(positionSize)")
         }
         for (name, kind) in attributes.sorted(by: { $0.key < $1.key }) {
             switch kind {
@@ -126,15 +156,17 @@ public struct GLES2Options: Sendable, Hashable {
             default: throw PySpirvError("attribute `\(name)` is a `\(kind)`; an attribute is a float, float2, float3 or float4")
             }
         }
-        var seen: [String: String] = [:]
         for (option, name) in names {
             let isIdentifier = name.first.map { $0 == "_" || ($0.isASCII && $0.isLetter) } == true
                 && name.allSatisfy { $0 == "_" || ($0.isASCII && ($0.isLetter || $0.isNumber)) }
             guard isIdentifier, GLSLESTranslator.isDeclarableName(name) else {
                 throw PySpirvError("`\(option)` `\(name)` is not a name a GLSL ES 1.00 shader can declare")
             }
+        }
+        var seen: [String: String] = [:]
+        for (option, name) in names(for: target) {
             if let other = seen[name] {
-                throw PySpirvError("`\(option)` and `\(other)` are both `\(name)`")
+                throw PySpirvError(option == other ? "`\(option)` names `\(name)` twice" : "`\(option)` and `\(other)` are both `\(name)`")
             }
             seen[name] = option
         }

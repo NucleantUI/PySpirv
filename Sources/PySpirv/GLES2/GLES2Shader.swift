@@ -65,7 +65,7 @@ public func compileGLES2(contentsOf file: URL, target: ShaderTarget, modules: St
 
 func compileGLES2(_ source: String, target: ShaderTarget, sourceFile: String?, searching modules: ShaderModules, options: GLES2Options) throws -> GLES2Shader {
     let linker = ModuleLinker(modules: modules)
-    try options.validate()
+    try options.validate(for: target)
     let module = try linker.link(parse(source), entryPoints: target.entryPoints)
     var target = target.inferringTextures(from: module)
     // The graphics target's vertex stage reads the vertex attributes.
@@ -74,7 +74,10 @@ func compileGLES2(_ source: String, target: ShaderTarget, sourceFile: String?, s
             ("position", .positionAttribute(size: options.positionSize)),
             ("texcoord", .texcoordAttribute), ("color", .colorAttribute),
         ]
-        for (name, input) in builtIn where i.inputs[name] == nil { i.inputs[name] = input }
+        // A shader argument of one of these names is the argument, as in SPIR-V.
+        for (name, input) in builtIn where i.inputs[name] == nil && !i.arguments.contains(where: { $0.name == name }) {
+            i.inputs[name] = input
+        }
         for (name, kind) in options.attributes.sorted(by: { $0.key < $1.key }) {
             if i.inputs[name] != nil || i.arguments.contains(where: { $0.name == name }) || i.textures.contains(where: { $0.name == name }) {
                 throw PySpirvError("attribute `\(name)` clashes with an input, argument or texture of the same name")

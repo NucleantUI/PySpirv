@@ -238,6 +238,54 @@ def test_textures_top_down_flips_them(tmp_path, monkeypatch):
     assert "1.0 - " in fragment
 
 
+MESH = """\
+from pyspirv import *
+
+CORNERS = [float2(-1.0, -1.0), float2(1.0, -1.0), float2(-1.0, 1.0), float2(1.0, 1.0)]
+
+
+class Corner:
+    position: float4
+    color: float4
+
+
+def vertex(corner: float, center: float2, v_color: float4, color: float4) -> Corner:
+    return Corner(float4(center + CORNERS[int(corner)], 0.0, 1.0), color=v_color * color)
+
+
+def fragment(color: float4) -> float4:
+    return color
+"""
+
+MESH_SHADERS = """\
+[tool.pyspirv.mesh]
+source = "src/glow_app/shaders/mesh.py"
+output = "src/glow_app/shaders/mesh.glsl"
+target = "graphics"
+format = "gles2"
+single-file = true
+position-matrices = ["projection_mat", "modelview_mat"]
+color-uniform = "color"
+opacity-uniform = "opacity"
+"""
+
+
+def test_a_kivy_mesh_keeps_its_names(tmp_path, monkeypatch):
+    """Issue #16: a mesh's own `v_color` attribute beside the canvas's color, and a corner picked by its number."""
+    root = make_project(tmp_path / "p", MESH_SHADERS, {"src/glow_app/shaders/mesh.py": MESH})
+    monkeypatch.chdir(root)
+    with zipfile.ZipFile(tmp_path / backend.build_wheel(str(tmp_path))) as wheel:
+        vertex, fragment = wheel.read("glow_app/shaders/mesh.glsl").decode().split("---FRAGMENT SHADER---")
+    # The attribute is the app's name; the varying of the field `color` makes way.
+    for declaration in ("attribute vec4 v_color;", "varying vec4 v_color_2;", "uniform vec4 color;", "uniform float opacity;"):
+        assert declaration in vertex
+    assert "a_color" not in vertex
+    assert "py_vertex(corner, center, v_color, color * vec4(1.0, 1.0, 1.0, opacity))" in vertex
+    assert "gl_FragColor = py_fragment(v_color_2);" in fragment
+    # An index computed at run time is a loop over the elements.
+    assert "for (int i = 0; i < 4; i++) {" in vertex
+
+
 def test_pyspirv_toml_is_read_like_the_swiftpm_plugins_read_it(tmp_path, monkeypatch):
     root = make_project(tmp_path / "p", "")
     (root / "pyspirv.toml").write_text(

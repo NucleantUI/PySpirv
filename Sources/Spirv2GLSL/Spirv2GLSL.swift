@@ -82,9 +82,10 @@ public struct GLSLESOptions: Sendable, Equatable {
     public var floatPrecision: String
     /// Loops only in the form GLSL ES 1.00's Appendix A promises every
     /// driver runs, `for (int i = a; i < b; i += c)` with constant bounds,
-    /// and any other loop an error. False writes other loops as
-    /// `while (true)`, which most drivers run but WebGL 1 and many OpenGL
-    /// ES 2 drivers reject.
+    /// and any other loop an error; an index computed at run time is such
+    /// a loop over the elements. False writes other loops as
+    /// `while (true)` and such an index as it is, which most drivers run
+    /// but WebGL 1 and many OpenGL ES 2 drivers reject.
     public var loopsFollowAppendixA: Bool
     public var fragmentExplicitLod: FragmentExplicitLod
     /// GLSL ES 1.00 cannot ask a texture its size: an `ivec2` uniform of the

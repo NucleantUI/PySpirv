@@ -41,7 +41,8 @@ public struct GraphicsInterface: Sendable {
         case positionAttribute(size: Int)
         /// `float2` — the vertex's texture coordinate attribute (OpenGL ES 2).
         case texcoordAttribute
-        /// `float4` — the vertex's color attribute (OpenGL ES 2).
+        /// `float4` — the vertex's color attribute (OpenGL ES 2), or the
+        /// uniform `GLES2Options.colorUniform` names instead.
         case colorAttribute
 
         // Fragment stage only.

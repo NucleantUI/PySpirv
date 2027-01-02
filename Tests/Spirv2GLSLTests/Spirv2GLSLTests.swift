@@ -281,6 +281,19 @@ struct Spirv2GLSLTests {
         #expect(glsl.contains("break;"))
     }
 
+    @Test("an index computed at run time is an Appendix A loop over the elements, unless asked for any loop")
+    func runtimeIndex() throws {
+        let source = "def main(uv: float2) -> float4:\n    xs = [1.0, 2.0, 3.0]\n    k = int(uv.x * 3.0)\n    xs[k] = uv.y\n    return float4(xs[k], float3(uv, 0.5)[k], 0.0, 1.0)\n"
+        let glsl = try fragment(source)
+        for line in ["for (int i = 0; i < 3; i++) {", "if (i == t) {", "xs[i] = uv.y;", "t_3 = xs[i_2];"] {
+            #expect(glsl.contains(line), "\(line)\n\(glsl)")
+        }
+        #expect(!glsl.contains("[k]") && !glsl.contains("[t"))
+        let direct = try fragment(source, options: GLSLESOptions(loopsFollowAppendixA: false))
+        #expect(!direct.contains("for ("))
+        #expect(direct.contains("] = uv.y;"))
+    }
+
     @Test("what OpenGL ES 2 cannot express is an error at its Python line")
     func errors() {
         expectError("def main(uv: float2) -> float4:\n    k = int(uv.x) & 3\n    return float4(0.0)\n", "bitwise", line: 2)
@@ -288,7 +301,7 @@ struct Spirv2GLSLTests {
         expectError("def main(uv: float2) -> float4:\n    return float4(float(isnan(uv.x)))\n", "isnan", line: 2)
     }
 
-    @Test("the fragment examples translate and validate", arguments: ["forward_color.py", "plan_example.py", "plasma.py"])
+    @Test("the fragment examples translate and validate", arguments: ["forward_color.py", "plan_example.py", "plasma.py", "module_style.py"])
     func exampleTranslates(_ name: String) throws {
         let source = try String(contentsOf: examples.appendingPathComponent(name), encoding: .utf8)
         try fragment(source)
@@ -299,7 +312,6 @@ struct Spirv2GLSLTests {
         ("builtins.py", 13, "isnan"),
         ("control_flow.py", 40, "Appendix A"),
         ("lambdas_and_types.py", 8, "unsigned"),
-        ("module_style.py", 20, "computed at run time"),
     ])
     func exampleRefused(_ example: (String, Int, String)) throws {
         let source = try String(contentsOf: examples.appendingPathComponent(example.0), encoding: .utf8)

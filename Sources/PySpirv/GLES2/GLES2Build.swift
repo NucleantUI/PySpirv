@@ -80,7 +80,12 @@ final class GLES2Build {
                     case .floatArray:
                         throw PySpirvError("array argument `\(param.name)` has no OpenGL ES 2 equivalent: its uniforms have a size fixed in the shader, an array argument a length the app picks", line: line)
                     case .inputList:
-                        throw PySpirvError("the list input `\(param.name)` is read from a storage buffer, which OpenGL ES 2 does not have", line: line)
+                        // What a vertex stage reads of a list for each instance, it can take as attributes.
+                        var way = ""
+                        if case .graphics(let i) = program.target, name == i.vertexEntryPoint {
+                            way = "; `\(name)` can take the fields it reads for each instance as vertex attributes instead"
+                        }
+                        throw PySpirvError("the list input `\(param.name)` is read from a storage buffer, which OpenGL ES 2 does not have" + way, line: line)
                     default:
                         if program.classInputs.contains(where: { $0.type == param.type }), param.type != program.varyingsStruct {
                             throw PySpirvError("the class input `\(param.name)` is read from a storage buffer, which OpenGL ES 2 does not have; pass its fields as shader arguments", line: line)

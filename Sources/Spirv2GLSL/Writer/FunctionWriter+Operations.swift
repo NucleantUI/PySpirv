@@ -196,14 +196,33 @@ extension FunctionWriter {
             return try shuffle(o, t)
         case .opVectorExtractDynamic:
             let v = try use(o[2])
-            let k = try indexCode(o[3])
-            return Expr(code: "\(v.at(0))[\(k)]", type: t, reads: v.reads)
+            switch try index(o[3]) {
+            case .direct(let k):
+                return Expr(code: "\(v.at(0))[\(k)]", type: t, reads: v.reads)
+            case .chosen(let selector):
+                // The component the index names, found by a loop over them.
+                let from = try stable(v)
+                let n = try temporary(t)
+                let i = scope.unique("i")
+                choosing([Pick(index: i, selector: selector, count: v.type.componentCount)]) {
+                    emitLine("\(n) = \(from.at(0))[\(i)];")
+                }
+                return Expr(code: n, type: t, isTrivial: true)
+            }
         case .opVectorInsertDynamic:
             let v = try use(o[2]), x = try use(o[3])
-            let k = try indexCode(o[4])
+            let at = try index(o[4])
             let n = try temporary(t)
             emitLine("\(n) = \(v.code);")
-            emitLine("\(n)[\(k)] = \(x.code);")
+            switch at {
+            case .direct(let k):
+                emitLine("\(n)[\(k)] = \(x.code);")
+            case .chosen(let selector):
+                let i = scope.unique("i")
+                choosing([Pick(index: i, selector: selector, count: t.componentCount)]) {
+                    emitLine("\(n)[\(i)] = \(x.code);")
+                }
+            }
             return Expr(code: n, type: t, isTrivial: true)
 
         // Derivatives

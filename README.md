@@ -353,8 +353,8 @@ content sampler) and the vertex stage's matrices are options, so they link
 into the app's own program; Kivy's settings are in the docs. It is the
 SPIR-V, written as GLSL ES 1.00 by `Spirv2GLSL`, which (with `spirv2glslc`)
 translates any compiler's SPIR-V. What OpenGL ES 2 cannot express (`while`,
-unsigned and bitwise integers, indices computed at run time…) is an error at
-its line. See [OpenGL ES 2](https://nucleantui.github.io/PySpirv/compiler/gles2/).
+unsigned and bitwise integers, storage buffers…) is an error at its line.
+See [OpenGL ES 2](https://nucleantui.github.io/PySpirv/compiler/gles2/).
 
 A Python project compiles its shaders into its wheel with the build backend
 the `pyspirv` package ships, `pyspirv_builder`. It reads the same tables from
