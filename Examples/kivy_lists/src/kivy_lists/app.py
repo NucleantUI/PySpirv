@@ -1,123 +1,102 @@
-"""Three shaders that use lists, each a `.glsl` the build backend compiled
-from the PySpirv module of the same name in `shaders/`.
+"""A list that Kivy code hands to a shader.
 
-`swatches` and `lamps` hold their lists themselves and fill a rectangle.
-`rects` takes its list from the app: `rects: list[Rect]`. OpenGL ES 2 has no
-buffer to hand a list over in, so each `Rect`'s fields go to the vertices of
-its rectangle, as vertex attributes with the fields' names.
+The shader, `shaders/rects.py`, takes `rects: list[Rect]` and draws a
+rectangle for each element. The list is made here: `ListsApp` fills it and
+adds a `Rect` wherever the window is touched, and `RectsView.rects` is
+where it is handed to the shader.
 """
 
 from __future__ import annotations
 
 import colorsys
-import math
 from dataclasses import dataclass
 from importlib.resources import files
 
 from kivy.app import App
-from kivy.clock import Clock
-from kivy.graphics import Mesh, Rectangle, RenderContext
-from kivy.properties import StringProperty
-from kivy.uix.boxlayout import BoxLayout
+from kivy.graphics import Mesh, RenderContext
+from kivy.metrics import dp
+from kivy.properties import ListProperty
 from kivy.uix.widget import Widget
-
-SHADERS = files("kivy_lists") / "shaders"
-
-
-def load(canvas: RenderContext, shader: str) -> None:
-    program = canvas.shader
-    program.source = str(SHADERS / shader)
-    if not program.success:
-        raise RuntimeError(f"Kivy could not compile {shader}; see the log above")
-
-
-class ShaderView(Widget):
-    """A rectangle filled by one compiled PySpirv shader."""
-
-    shader = StringProperty("")
-
-    def __init__(self, **kwargs):
-        self.canvas = RenderContext(use_parent_projection=True, use_parent_modelview=True)
-        with self.canvas:
-            self.rect = Rectangle(pos=self.pos, size=self.size)
-        super().__init__(**kwargs)
-        self.bind(pos=self._layout, size=self._layout)
-        load(self.canvas, self.shader)
-        Clock.schedule_interval(self._tick, 0)
-
-    def _layout(self, *_):
-        self.rect.pos = self.pos
-        self.rect.size = self.size
-
-    def _tick(self, _dt):
-        self.canvas["time"] = Clock.get_boottime()
 
 
 @dataclass
 class Rect:
-    """One element of the shader's `rects: list[Rect]`, field for field."""
+    """An element of the list: the shader's `Rect`, field for field."""
 
-    center: tuple[float, float]
+    position: tuple[float, float]
     size: tuple[float, float]
-    tint: tuple[float, float, float, float]
-
-
-#: What `vertex` takes: its `corner`, then the fields of `Rect`.
-FORMAT = [(b"corner", 2, "float"), (b"center", 2, "float"), (b"size", 2, "float"), (b"tint", 4, "float")]
-CORNERS = ((-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0))
+    color: tuple[float, float, float, float]
 
 
 class RectsView(Widget):
-    """Rectangles drawn from a list of `Rect`s by `rects.glsl`."""
+    """Draws its `rects` with the shader compiled from `shaders/rects.py`."""
 
-    columns = 12
-    rows = 3
+    #: The shader's `rects: list[Rect]`. Set it, or change it in place.
+    rects = ListProperty()
+
+    #: What the shader's `vertex` takes of a vertex: its `corner`, and the
+    #: fields of the `Rect` that vertex belongs to, under the fields' names.
+    FORMAT = [
+        (b"corner", 2, "float"),
+        (b"position", 2, "float"),
+        (b"size", 2, "float"),
+        (b"color", 4, "float"),
+    ]
+    CORNERS = ((0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0))
 
     def __init__(self, **kwargs):
         self.canvas = RenderContext(use_parent_projection=True, use_parent_modelview=True)
         with self.canvas:
-            self.mesh = Mesh(fmt=FORMAT, mode="triangles")
+            self.mesh = Mesh(fmt=self.FORMAT, mode="triangles")
+        shader = self.canvas.shader
+        shader.source = str(files("kivy_lists") / "shaders" / "rects.glsl")
+        if not shader.success:
+            raise RuntimeError("Kivy could not compile rects.glsl; see the log above")
         super().__init__(**kwargs)
-        load(self.canvas, "rects.glsl")
-        Clock.schedule_interval(self._tick, 0)
 
-    def rects(self, time: float) -> list[Rect]:
-        """A grid of them in the widget, each swelling in its turn."""
-        width, height = self.width / self.columns, self.height / self.rows
-        rects = []
-        for row in range(self.rows):
-            for column in range(self.columns):
-                k = row * self.columns + column
-                swell = 0.55 + 0.35 * math.sin(time * 2.0 + k * 0.5)
-                rects.append(Rect(
-                    center=(self.x + (column + 0.5) * width, self.y + (row + 0.5) * height),
-                    size=(width * 0.5 * swell, height * 0.5 * swell),
-                    tint=(*colorsys.hsv_to_rgb(k / (self.columns * self.rows), 0.75, 1.0), 1.0),
-                ))
-        return rects
+    def on_rects(self, _view, rects: list[Rect]) -> None:
+        """Hands the list to the shader, whenever it was set or changed.
 
-    def _tick(self, _dt):
-        rects = self.rects(Clock.get_boottime())
-        # Every corner of a rectangle carries that rectangle's fields.
+        OpenGL ES 2 has no buffer to put a list in. Each `Rect` goes to the
+        four corners of its rectangle instead, its fields as the vertex
+        attributes `position`, `size` and `color`.
+        """
         vertices: list[float] = []
         indices: list[int] = []
         for k, rect in enumerate(rects):
-            for corner in CORNERS:
-                vertices += [*corner, *rect.center, *rect.size, *rect.tint]
+            for corner in self.CORNERS:
+                vertices += [*corner, *rect.position, *rect.size, *rect.color]
             indices += [4 * k, 4 * k + 1, 4 * k + 2, 4 * k, 4 * k + 2, 4 * k + 3]
         self.mesh.vertices = vertices
         self.mesh.indices = indices
 
 
+def shade(k: int) -> tuple[float, float, float, float]:
+    """A colour for the `k`th `Rect`."""
+    return (*colorsys.hsv_to_rgb(k * 0.11 % 1.0, 0.75, 1.0), 1.0)
+
+
 class ListsApp(App):
-    title = "PySpirv lists on Kivy"
+    title = "A list[Rect] from Kivy code"
 
     def build(self):
-        root = BoxLayout(orientation="vertical", spacing=4)
-        root.add_widget(ShaderView(shader="swatches.glsl", size_hint_y=0.4))
-        root.add_widget(ShaderView(shader="lamps.glsl"))
-        root.add_widget(RectsView())
-        return root
+        # The list the shader draws. Nothing about a rectangle is in the shader.
+        rects = [
+            Rect(position=(dp(40 + 90 * k), dp(60)), size=(dp(70), dp(70 + 40 * k)), color=shade(k))
+            for k in range(6)
+        ]
+        view = RectsView(rects=rects)
+        view.bind(on_touch_down=self.add, on_touch_move=self.add)
+        return view
+
+    def add(self, view: RectsView, touch) -> None:
+        """A touch, or a drag, puts one more `Rect` in the list."""
+        side = dp(36)
+        view.rects.append(Rect(
+            position=(touch.x - side / 2, touch.y - side / 2),
+            size=(side, side),
+            color=shade(len(view.rects)),
+        ))
 
 
 def main() -> None:

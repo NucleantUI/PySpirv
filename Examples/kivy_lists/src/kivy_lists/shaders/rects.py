@@ -1,15 +1,18 @@
-"""A list the app fills: `rects: list[Rect]`, a `Rect` for each rectangle
-drawn. In SPIR-V it is a storage buffer. In OpenGL ES 2 the vertex stage
-reads the `Rect` it is drawing from vertex attributes with the names of the
-fields, which the app's mesh holds (`RectsView` in `app.py`)."""
+"""A list that the Kivy code fills: `rects: list[Rect]`, a `Rect` for each
+rectangle drawn. `app.py` keeps the list and hands it over.
+
+In SPIR-V the list is a storage buffer and the draw is instanced. OpenGL
+ES 2 has neither, so there `vertex` gets the `Rect` it is drawing from
+vertex attributes with the names of the fields: `position`, `size` and
+`color`."""
 
 from pyspirv import *
 
 
 class Rect:
-    center: float2
+    position: float2    # the lower left corner, in window pixels
     size: float2
-    tint: float4
+    color: float4
 
 
 class Corner:
@@ -19,7 +22,8 @@ class Corner:
 
 def vertex(corner: float2, instance_index: int, rects: list[Rect]) -> Corner:
     rect = rects[instance_index]
-    return Corner(float4(rect.center + corner * rect.size, 0.0, 1.0), color=rect.tint)
+    spot = rect.position + corner * rect.size
+    return Corner(float4(spot, 0.0, 1.0), color=rect.color)
 
 
 def fragment(color: float4) -> float4:
